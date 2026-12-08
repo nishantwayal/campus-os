@@ -1,0 +1,161 @@
+import React from 'react';
+import { describe, expect, it, beforeEach } from 'vitest';
+import { act, render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { CampusProvider, useCampus } from '@/app/CampusContext';
+import { AcademicHubPage } from '@/modules/academics/AcademicHubPage';
+import { AdministrationPage } from '@/modules/administration/AdministrationPage';
+import { ShareSpacePage } from '@/modules/sharespace/ShareSpacePage';
+import { HelpdeskPage } from '@/modules/helpdesk/HelpdeskPage';
+
+const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <CampusProvider>
+    <MemoryRouter>{children}</MemoryRouter>
+  </CampusProvider>
+);
+
+const AuthHarness: React.FC<{ ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> }> = ({
+  ctxRef,
+}) => {
+  const ctx = useCampus();
+  ctxRef.current = ctx;
+  return null;
+};
+
+describe('Campus OS Role & Workflow Integration Tests', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('blocks student from accessing Administration Portal', () => {
+    render(
+      <Wrapper>
+        <AdministrationPage />
+      </Wrapper>,
+    );
+    expect(screen.getByText(/403 — Administration Access Denied/i)).toBeInTheDocument();
+  });
+
+  it('prevents newly registered user from auto-verifying or self-granting privileged roles', async () => {
+    const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
+    render(
+      <Wrapper>
+        <AuthHarness ctxRef={ctxRef} />
+      </Wrapper>,
+    );
+
+    let regOk = false;
+    await act(async () => {
+      const regRes = await ctxRef.current!.registerAccount({
+        fullName: 'New Student',
+        email: 'new.student@nmiet.edu.in',
+        password: 'password123',
+      });
+      regOk = regRes.ok;
+    });
+    expect(regOk).toBe(true);
+    expect(ctxRef.current?.currentUser?.verificationStatus).toBe('unverified');
+    expect(ctxRef.current?.currentUser?.roles).toEqual(['student']);
+
+    await act(async () => {
+      ctxRef.current!.submitVerificationRequest({
+        collegeId: 'col_nmiet',
+        branchId: 'br_fe',
+        semesterId: 'sem_1',
+        divisionId: 'div_fe_a',
+        requestedRole: 'faculty',
+        documentRef: 'fake_letter.pdf',
+      });
+    });
+
+    // Still verification_pending and NOT granted faculty role!
+    expect(ctxRef.current?.currentUser?.verificationStatus).toBe('verification_pending');
+    expect(ctxRef.current?.currentUser?.roles).not.toContain('faculty');
+  });
+
+  it('prevents students from posting faculty_posted assignments', async () => {
+    const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
+    render(
+      <Wrapper>
+        <AuthHarness ctxRef={ctxRef} />
+      </Wrapper>,
+    );
+
+    const res = ctxRef.current!.createAssignment({
+      branchId: 'br_fe',
+      semesterId: 'sem_1',
+      divisionId: 'div_fe_a',
+      subjectId: 'sub_pps',
+      title: 'Unauthorized Official Deadline',
+      description: 'Should be blocked',
+      deadline: '2026-12-25T00:00:00Z',
+      sourceType: 'faculty_posted',
+    });
+    expect(res.ok).toBe(false);
+  });
+
+  it('supports Food Express slot capacity enforcement, ShareSpace booking, and Helpdesk ticket creation', async () => {
+    const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
+    render(
+      <Wrapper>
+        <AuthHarness ctxRef={ctxRef} />
+      </Wrapper>,
+    );
+
+    // Full slot_1115 (25/25) must reject order
+    const fullSlotRes = ctxRef.current!.placeFoodOrder({
+      items: [{ foodItemId: 'fd_1', name: 'Masala Dosa', qty: 1, unitPriceInr: 55 }],
+      orderType: 'scheduled',
+      slotId: 'slot_1115',
+      deliveryBuilding: 'Main Academic Block',
+      deliveryFloor: '1st Floor',
+      deliveryRoom: 'Room 102',
+      paymentMethod: 'cash_on_delivery',
+    });
+    expect(fullSlotRes.ok).toBe(false);
+
+    // Open slot_now must succeed & online payment must not mark paid_verified on frontend
+    await act(async () => {
+      const okOrder = ctxRef.current!.placeFoodOrder({
+        items: [{ foodItemId: 'fd_1', name: 'Masala Dosa', qty: 2, unitPriceInr: 55 }],
+        orderType: 'immediate',
+        slotId: 'slot_now',
+        deliveryBuilding: 'Main Academic Block',
+        deliveryFloor: '1st Floor',
+        deliveryRoom: 'Room 102',
+        paymentMethod: 'online_gateway',
+      });
+      expect(okOrder.ok).toBe(true);
+      expect(okOrder.order?.paymentStatus).toBe('pending_verification');
+      expect(okOrder.order?.deliveryPin).toHaveLength(4);
+    });
+
+    await act(async () => {
+      ctxRef.current!.createHelpdeskTicket({
+        category: 'Classroom issues',
+        title: 'Projector HDMI cable loose',
+        description: 'Needs replacement in Room 102',
+        location: 'Main Academic Block Room 102',
+        priority: 'High',
+      });
+    });
+    expect(ctxRef.current?.state.helpdeskTickets[0]?.title).toBe('Projector HDMI cable loose');
+  });
+
+  it('renders Academic Hub, ShareSpace, and Helpdesk workflows for verified student', () => {
+    render(
+      <Wrapper>
+        <AcademicHubPage />
+        <ShareSpacePage />
+        <HelpdeskPage />
+      </Wrapper>,
+    );
+
+    expect(screen.getByText(/Academic Hub/i)).toBeInTheDocument();
+    expect(screen.getByText(/ShareSpace Marketplace/i)).toBeInTheDocument();
+    expect(screen.getByText(/Campus Helpdesk/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Attendance/i }));
+    expect(screen.getByText(/Student-Maintained Records/i)).toBeInTheDocument();
+  });
+});

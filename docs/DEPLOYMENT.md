@@ -1,0 +1,39 @@
+# Campus OS — Setup & Production Deployment Guide
+
+## 1. Supabase Project Setup
+
+1. Create a new project in [Supabase](https://supabase.com/).
+2. Run the SQL migrations in order via the Supabase SQL Editor or Supabase CLI (`supabase db push`):
+   - `supabase/migrations/001_initial_schema.sql` — All PostgreSQL tables, UUID primary keys, foreign keys, constraints, and indexes.
+   - `supabase/migrations/002_rls_policies.sql` — Row Level Security (RLS) enabling strict `college_id` tenant isolation, verified membership checks, and database-enforced role authorization.
+   - `supabase/migrations/003_storage_and_rpcs.sql` — Private storage buckets (`academic-resources`, `assignment-submissions`, `sharespace-images`, `helpdesk-attachments`), backend-enforced `transition_food_order` RPC, and `verify_delivery_pin` RPC.
+3. Run `supabase/seed.sql` to populate roles, NMIET (`col_nmiet`), branches, semesters, First-Year divisions `A`–`P`, and approved campus delivery locations.
+
+## 2. Online Payment Integration (Optional — Food Express)
+
+- Never place payment gateway secrets (`RAZORPAY_KEY_SECRET`) in frontend `.env` variables.
+- Deploy the `supabase/functions/verify-payment/index.ts` Edge Function:
+  ```bash
+  supabase secrets set RAZORPAY_KEY_SECRET=your_secret_here
+  supabase functions deploy verify-payment
+  ```
+- Set `VITE_PAYMENT_PROVIDER=razorpay` and `VITE_RAZORPAY_KEY_ID=rzp_live_...` in your frontend environment only after deploying the Edge Function.
+- Until configured, Food Express safely restricts checkout to **Cash at Delivery** and **UPI at Delivery**, and never marks online payments as `paid_verified` from client state.
+
+## 3. Frontend Deployment (Vercel / Netlify / Cloudflare Pages)
+
+1. Build command: `npm run build`
+2. Output directory: `dist`
+3. Configure SPA fallback rewrite so all React Router paths (`/academics`, `/food-express`, `/admin`, etc.) serve `/index.html`.
+4. Set environment variables:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+   - `VITE_APP_NAME=Campus OS`
+   - `VITE_DEFAULT_COLLEGE_SLUG=nmiet`
+
+## 4. Security Checklist Before Launch
+
+- Verify RLS is enabled on every table (`002_rls_policies.sql`).
+- Confirm only trusted Super Admins have `super_admin` rows in `public.user_roles`.
+- Confirm storage buckets are private and accessed only via authenticated signed URLs.
+- Import and verify the official NMIET Divisions A–P timetable via the Timetable JSON digitizer using a verified Faculty or Super Admin account.

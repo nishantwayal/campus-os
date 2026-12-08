@@ -1,0 +1,72 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        navy: {
+          DEFAULT: '#17243A',
+          50: '#EEF2F7',
+          100: '#D8E0EC',
+          200: '#B2C1D9',
+          300: '#8B9BB4',
+          400: '#5D7192',
+          500: '#35496B',
+          600: '#243552',
+          700: '#17243A',
+          800: '#111B2C',
+          900: '#0B121E',
+        },
+        ivory: {
+          DEFAULT: '#F5F3EE',
+          50: '#FDFCFA',
+          100: '#F5F3EE',
+          200: '#EBE7DE',
+          300: '#DDD7CA',
+        },
+        amber: {
+          DEFAULT: '#E68B48',
+          50: '#FDF3EC',
+          100: '#FAE3D1',
+          200: '#F5C49F',
+          300: '#EEA56F',
+          400: '#E68B48',
+          500: '#D37029',
+          600: '#AB561C',
+        },
+        campusGreen: {
+          DEFAULT: '#3D806B',
+          50: '#EDF5F2',
+          100: '#D5E9E2',
+          200: '#ABD2C5',
+          300: '#7CB8A5',
+          400: '#519A83',
+          500: '#3D806B',
+          600: '#2E6453',
+        },
+        campusSlate: {
+          DEFAULT: '#8B9BB4',
+          50: '#F4F6F9',
+          100: '#E7EBF1',
+          200: '#CFD6E2',
+          300: '#B0BCCF',
+          400: '#8B9BB4',
+          500: '#647591',
+          600: '#495871',
+        },
+      },
+      fontFamily: {
+        display: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
+      },
+      boxShadow: {
+        card: '0 1px 2px rgba(23, 36, 58, 0.05), 0 8px 24px -8px rgba(23, 36, 58, 0.08)',
+        'card-hover': '0 4px 12px rgba(23, 36, 58, 0.08), 0 18px 36px -12px rgba(23, 36, 58, 0.14)',
+        'depth-3d': '0 10px 30px -10px rgba(23, 36, 58, 0.18), inset 0 1px 0 rgba(255,255,255,0.4)',
+      },
+    },
+  },
+  plugins: [],
+};

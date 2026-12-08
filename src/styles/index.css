@@ -1,0 +1,64 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-primary: #F5F3EE;
+    --bg-surface: #FDFCFA;
+    --bg-elevated: #FFFFFF;
+    --text-primary: #17243A;
+    --text-muted: #5D7192;
+    --border-subtle: rgba(23, 36, 58, 0.1);
+    --accent-amber: #E68B48;
+    --accent-green: #3D806B;
+  }
+
+  .dark {
+    --bg-primary: #0D1523;
+    --bg-surface: #131F33;
+    --bg-elevated: #18263E;
+    --text-primary: #F5F3EE;
+    --text-muted: #8B9BB4;
+    --border-subtle: rgba(245, 243, 238, 0.1);
+  }
+
+  html {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer utilities {
+  .perspective-1000 {
+    perspective: 1000px;
+  }
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+  .card-3d-hover {
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .card-3d-hover:hover {
+    transform: translateY(-2px) rotateX(1.2deg) rotateY(-0.8deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
