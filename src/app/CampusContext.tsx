@@ -32,6 +32,7 @@ import {
   DEMO_USERS,
   DEMO_VERIFICATION_REQUESTS,
 } from '@/data/demoData';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { generateId, hasAnyRole } from '@/lib/utils';
 import {
@@ -173,6 +174,7 @@ function loadPersistedState(): CampusStoreState {
 
 interface CampusContextValue {
   isDemoMode: boolean;
+  isAuthReady: boolean;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   currentUser: UserProfile | null;
@@ -269,8 +271,11 @@ const CampusContext = createContext<CampusContextValue | null>(null);
 export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<CampusStoreState>(() => loadPersistedState());
   const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
+    // In live mode the identity must come from a verified Supabase session, never from localStorage.
+    if (isSupabaseConfigured) return null;
     return localStorage.getItem(AUTH_USER_KEY) || 'usr_student';
   });
+  const [isAuthReady, setIsAuthReady] = useState(!isSupabaseConfigured);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem(THEME_KEY);
     return saved === 'dark' ? 'dark' : 'light';
@@ -367,33 +372,62 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [],
   );
 
+  // Live-mode profiles are keyed by the Supabase user id and never adopt a seeded demo persona,
+  // which could carry privileged roles.
+  const syncSupabaseUser = useCallback((user: SupabaseUser | null) => {
+    if (!user) {
+      setCurrentUserId(null);
+      return;
+    }
+    setState((prev) => {
+      if (prev.users.some((u) => u.id === user.id)) return prev;
+      const email = (user.email ?? '').toLowerCase();
+      const profile: UserProfile = {
+        id: user.id,
+        email,
+        fullName: (user.user_metadata?.full_name as string) || email.split('@')[0] || 'New user',
+        collegeId: null,
+        branchId: null,
+        semesterId: null,
+        divisionId: null,
+        verificationStatus: 'unverified',
+        roles: ['student'],
+        createdAt: new Date().toISOString(),
+      };
+      return { ...prev, users: [profile, ...prev.users] };
+    });
+    setCurrentUserId(user.id);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      syncSupabaseUser(data.session?.user ?? null);
+      setIsAuthReady(true);
+    });
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      syncSupabaseUser(session?.user ?? null);
+    });
+    return () => {
+      active = false;
+      subscription.subscription.unsubscribe();
+    };
+  }, [syncSupabaseUser]);
+
   // --- Auth & Onboarding ---
   const loginWithEmail = useCallback(
     async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
       if (supabase) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) return { ok: false, error: error.message };
-        if (data.user) {
-          const existing = state.users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-          if (existing) {
-            setCurrentUserId(existing.id);
-          } else {
-            const newProfile: UserProfile = {
-              id: data.user.id,
-              email,
-              fullName: (data.user.user_metadata?.full_name as string) || email.split('@')[0],
-              collegeId: null,
-              branchId: null,
-              semesterId: null,
-              divisionId: null,
-              verificationStatus: 'unverified',
-              roles: ['student'],
-              createdAt: new Date().toISOString(),
-            };
-            setState((prev) => ({ ...prev, users: [newProfile, ...prev.users] }));
-            setCurrentUserId(newProfile.id);
+        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (error) {
+          if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message)) {
+            return { ok: false, error: 'Invalid email or password.' };
           }
+          return { ok: false, error: error.message };
         }
+        syncSupabaseUser(data.user);
         return { ok: true };
       }
 
@@ -419,24 +453,21 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const { data, error } = await supabase.auth.signUp({
           email: normalizedEmail,
           password: input.password,
-          options: { data: { full_name: input.fullName } },
+          options: {
+            data: { full_name: input.fullName.trim() },
+            emailRedirectTo: `${window.location.origin}/auth`,
+          },
         });
         if (error) return { ok: false, error: error.message };
-        const createdId = data.user?.id ?? generateId('usr');
-        const profile: UserProfile = {
-          id: createdId,
-          email: normalizedEmail,
-          fullName: input.fullName.trim(),
-          collegeId: null,
-          branchId: null,
-          semesterId: null,
-          divisionId: null,
-          verificationStatus: 'unverified',
-          roles: ['student'],
-          createdAt: new Date().toISOString(),
-        };
-        setState((prev) => ({ ...prev, users: [profile, ...prev.users] }));
-        setCurrentUserId(profile.id);
+        if (data.session) {
+          syncSupabaseUser(data.session.user);
+        } else {
+          pushToast({
+            type: 'info',
+            title: 'Check your inbox',
+            description: 'Confirm your email address, then sign in to continue.',
+          });
+        }
         return { ok: true };
       }
 
@@ -478,6 +509,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const switchDemoPersona = useCallback(
     (userId: string) => {
+      if (isSupabaseConfigured) return;
       const target = state.users.find((u) => u.id === userId);
       if (!target) return;
       setCurrentUserId(target.id);
@@ -1526,6 +1558,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const value: CampusContextValue = {
     isDemoMode,
+    isAuthReady,
     theme,
     toggleTheme,
     currentUser,
