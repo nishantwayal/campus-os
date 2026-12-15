@@ -446,7 +446,9 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsAuthReady(true);
     });
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      void syncSupabaseUser(session?.user ?? null);
+      setTimeout(() => {
+        void syncSupabaseUser(session?.user ?? null);
+      }, 0);
     });
     return () => {
       active = false;
