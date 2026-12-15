@@ -5,7 +5,7 @@ const srcDir = decodeURI(new URL('./src', import.meta.url).pathname).replace(/^\
 
 export default defineConfig(({ mode }) => {
   // The Vercel Supabase integration provides NEXT_PUBLIC_/unprefixed names; map them onto
-  // the VITE_ names the client reads. Only the public URL and anon key are exposed.
+  // the VITE_ names the client reads. Only public auth configuration is exposed.
   const env = loadEnv(mode, process.cwd(), '');
   const supabaseUrl =
     env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL || '';
@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
     env.SUPABASE_ANON_KEY ||
     '';
+  const supabaseRedirectUrl =
+    env.VITE_SUPABASE_REDIRECT_URL || env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || '';
 
   return {
     plugins: [react()],
@@ -23,6 +25,7 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
+      'import.meta.env.VITE_SUPABASE_REDIRECT_URL': JSON.stringify(supabaseRedirectUrl),
     },
     resolve: {
       alias: {

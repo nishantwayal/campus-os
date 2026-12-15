@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { CampusProvider, useCampus } from '@/app/CampusContext';
+import { CampusProvider, mapSupabaseRoleKeys, useCampus } from '@/app/CampusContext';
 import { AcademicHubPage } from '@/modules/academics/AcademicHubPage';
 import { AdministrationPage } from '@/modules/administration/AdministrationPage';
 import { ShareSpacePage } from '@/modules/sharespace/ShareSpacePage';
@@ -25,6 +25,11 @@ const AuthHarness: React.FC<{ ctxRef: React.MutableRefObject<ReturnType<typeof u
 describe('Campus OS Role & Workflow Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
+  });
+
+  it('loads only recognized Supabase roles and defaults to student when none exist', () => {
+    expect(mapSupabaseRoleKeys(['super_admin', 'unknown_role', 'super_admin'])).toEqual(['super_admin']);
+    expect(mapSupabaseRoleKeys([])).toEqual(['student']);
   });
 
   it('blocks student from accessing Administration Portal', () => {
