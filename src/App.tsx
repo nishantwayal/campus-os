@@ -62,7 +62,14 @@ const PageFallback: React.FC = () => (
 );
 
 const ProtectedShell: React.FC = () => {
-  const { currentUser } = useCampus();
+  const { currentUser, isAuthReady } = useCampus();
+  if (!isAuthReady) {
+    return (
+      <div className="p-8">
+        <PageFallback />
+      </div>
+    );
+  }
   if (!currentUser) {
     return <Navigate to="/auth" replace />;
   }
