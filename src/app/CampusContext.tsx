@@ -33,7 +33,7 @@ import {
   DEMO_VERIFICATION_REQUESTS,
 } from '@/data/demoData';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase, supabaseAuthRedirectUrl } from '@/lib/supabase';
 import { generateId, hasAnyRole } from '@/lib/utils';
 import {
   canTransitionOrder,
@@ -207,6 +207,9 @@ interface CampusContextValue {
 
   // Auth & Onboarding
   loginWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  sendPhoneLoginCode: (phone: string) => Promise<{ ok: boolean; error?: string }>;
+  verifyPhoneLoginCode: (phone: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   registerAccount: (input: { fullName: string; email: string; password: string }) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   switchDemoPersona: (userId: string) => void;
@@ -486,6 +489,58 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushToast, state.users, syncSupabaseUser],
   );
 
+  const loginWithGoogle = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabase) {
+      return { ok: false, error: 'Google sign-in requires a connected Supabase project.' };
+    }
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: supabaseAuthRedirectUrl || `${window.location.origin}/auth`,
+      },
+    });
+    if (error) return { ok: false, error: 'Google sign-in is unavailable. Try again or use email.' };
+    return { ok: true };
+  }, []);
+
+  const sendPhoneLoginCode = useCallback(async (phone: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabase) {
+      return { ok: false, error: 'Phone sign-in requires a connected Supabase project.' };
+    }
+
+    const { error } = await supabase.auth.signInWithOtp({
+      phone,
+      options: { shouldCreateUser: false },
+    });
+    if (error) {
+      const status = (error as { status?: number }).status;
+      return {
+        ok: false,
+        error: status === 429 ? 'Too many code requests. Wait a moment and try again.' : 'Could not send a code. Check the number and try again.',
+      };
+    }
+    return { ok: true };
+  }, []);
+
+  const verifyPhoneLoginCode = useCallback(async (phone: string, token: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabase) {
+      return { ok: false, error: 'Phone sign-in requires a connected Supabase project.' };
+    }
+
+    const { data, error } = await supabase.auth.verifyOtp({ phone, token, type: 'sms' });
+    if (error || !data.user) {
+      const status = (error as { status?: number } | null)?.status;
+      return {
+        ok: false,
+        error: status === 429 ? 'Too many attempts. Wait a moment and try again.' : 'That code is invalid or expired. Request a new code and try again.',
+      };
+    }
+
+    await syncSupabaseUser(data.user);
+    return { ok: true };
+  }, [syncSupabaseUser]);
+
   const registerAccount = useCallback(
     async (input: { fullName: string; email: string; password: string }): Promise<{ ok: boolean; error?: string }> => {
       const normalizedEmail = input.email.trim().toLowerCase();
@@ -495,7 +550,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           password: input.password,
           options: {
             data: { full_name: input.fullName.trim() },
-            emailRedirectTo: `${window.location.origin}/auth`,
+            emailRedirectTo: supabaseAuthRedirectUrl || `${window.location.origin}/auth`,
           },
         });
         if (error) return { ok: false, error: error.message };
@@ -1607,9 +1662,12 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     toasts,
     pushToast,
     dismissToast,
-    loginWithEmail,
-    registerAccount,
-    logout,
+  loginWithEmail,
+  loginWithGoogle,
+  sendPhoneLoginCode,
+  verifyPhoneLoginCode,
+  registerAccount,
+  logout,
     switchDemoPersona,
     submitVerificationRequest,
     reviewVerificationRequest,
