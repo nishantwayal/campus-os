@@ -124,6 +124,27 @@ interface CampusStoreState {
 const STORAGE_KEY = 'campus_os_state_v1';
 const AUTH_USER_KEY = 'campus_os_active_user_v1';
 const THEME_KEY = 'campus_os_theme_v1';
+const USER_ROLE_KEYS: UserRole[] = [
+  'student',
+  'senior',
+  'faculty',
+  'class_representative',
+  'club_coordinator',
+  'canteen_owner',
+  'canteen_employee',
+  'delivery_employee',
+  'moderator',
+  'super_admin',
+];
+
+function isUserRoleKey(value: unknown): value is UserRole {
+  return typeof value === 'string' && USER_ROLE_KEYS.includes(value as UserRole);
+}
+
+export function mapSupabaseRoleKeys(roleKeys: readonly unknown[]): UserRole[] {
+  const roles = Array.from(new Set(roleKeys.filter(isUserRoleKey)));
+  return roles.length > 0 ? roles : ['student'];
+}
 
 function buildInitialState(): CampusStoreState {
   return {
@@ -374,41 +395,58 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Live-mode profiles are keyed by the Supabase user id and never adopt a seeded demo persona,
   // which could carry privileged roles.
-  const syncSupabaseUser = useCallback((user: SupabaseUser | null) => {
+  const syncSupabaseUser = useCallback(async (user: SupabaseUser | null) => {
     if (!user) {
       setCurrentUserId(null);
       return;
     }
-    setState((prev) => {
-      if (prev.users.some((u) => u.id === user.id)) return prev;
-      const email = (user.email ?? '').toLowerCase();
-      const profile: UserProfile = {
-        id: user.id,
-        email,
-        fullName: (user.user_metadata?.full_name as string) || email.split('@')[0] || 'New user',
-        collegeId: null,
-        branchId: null,
-        semesterId: null,
-        divisionId: null,
-        verificationStatus: 'unverified',
-        roles: ['student'],
-        createdAt: new Date().toISOString(),
-      };
-      return { ...prev, users: [profile, ...prev.users] };
-    });
+    if (!supabase) {
+      setCurrentUserId(null);
+      return;
+    }
+
+    const { data: roleRows, error: roleError } = await supabase
+      .from('user_roles')
+      .select('role_key')
+      .eq('user_id', user.id);
+    const { data: authData, error: authError } = await supabase.auth.getUser();
+    if (authError || authData.user?.id !== user.id) return;
+
+    const roles = roleError
+      ? ['student' as UserRole]
+      : mapSupabaseRoleKeys((roleRows ?? []).map((row) => row.role_key));
+    const email = (user.email ?? '').toLowerCase();
+    const profile: UserProfile = {
+      id: user.id,
+      email,
+      fullName: (user.user_metadata?.full_name as string) || email.split('@')[0] || 'New user',
+      collegeId: null,
+      branchId: null,
+      semesterId: null,
+      divisionId: null,
+      verificationStatus: 'unverified',
+      roles,
+      createdAt: user.created_at || new Date().toISOString(),
+    };
+
+    setState((prev) => ({
+      ...prev,
+      users: [profile, ...prev.users.filter((existing) => existing.id !== user.id)],
+    }));
     setCurrentUserId(user.id);
   }, []);
 
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
-      syncSupabaseUser(data.session?.user ?? null);
+      await syncSupabaseUser(data.session?.user ?? null);
+      if (!active) return;
       setIsAuthReady(true);
     });
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      syncSupabaseUser(session?.user ?? null);
+      void syncSupabaseUser(session?.user ?? null);
     });
     return () => {
       active = false;
@@ -427,7 +465,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           return { ok: false, error: error.message };
         }
-        syncSupabaseUser(data.user);
+        await syncSupabaseUser(data.user);
         return { ok: true };
       }
 
@@ -443,7 +481,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       pushToast({ type: 'success', title: `Signed in as ${matched.fullName}` });
       return { ok: true };
     },
-    [pushToast, state.users],
+    [pushToast, state.users, syncSupabaseUser],
   );
 
   const registerAccount = useCallback(
@@ -460,7 +498,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         });
         if (error) return { ok: false, error: error.message };
         if (data.session) {
-          syncSupabaseUser(data.session.user);
+          await syncSupabaseUser(data.session.user);
         } else {
           pushToast({
             type: 'info',
@@ -496,7 +534,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       });
       return { ok: true };
     },
-    [pushToast, state.users],
+    [pushToast, state.users, syncSupabaseUser],
   );
 
   const logout = useCallback(async () => {
