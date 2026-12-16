@@ -10,7 +10,7 @@ import { HelpdeskPage } from '@/modules/helpdesk/HelpdeskPage';
 
 const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <CampusProvider>
-    <MemoryRouter>{children}</MemoryRouter>
+    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>{children}</MemoryRouter>
   </CampusProvider>
 );
 
