@@ -80,13 +80,6 @@ import type {
   VerificationStatus,
 } from '@/types/campus';
 
-const isAuthNetworkError = (error: unknown) =>
-  error instanceof TypeError ||
-  (typeof error === 'object' &&
-    error !== null &&
-    'name' in error &&
-    (error as { name?: string }).name === 'AuthRetryableFetchError');
-
 export interface ToastMessage {
   id: string;
   type: 'success' | 'error' | 'info';
@@ -507,14 +500,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         redirectTo: supabaseAuthRedirectUrl || `${window.location.origin}/auth`,
       },
     });
-    if (error) {
-      return {
-        ok: false,
-        error: isAuthNetworkError(error)
-          ? 'Google sign-in could not connect. Check your connection and try again.'
-          : 'Google sign-in is unavailable. Try again or use email.',
-      };
-    }
+    if (error) return { ok: false, error: 'Google sign-in is unavailable. Try again or use email.' };
     return { ok: true };
   }, []);
 
@@ -531,12 +517,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const status = (error as { status?: number }).status;
       return {
         ok: false,
-        error:
-          status === 429
-            ? 'Too many code requests. Wait a moment and try again.'
-            : isAuthNetworkError(error)
-              ? 'Could not connect. Check your connection and try again.'
-              : 'Could not send a code. Check the number and try again.',
+        error: status === 429 ? 'Too many code requests. Wait a moment and try again.' : 'Could not send a code. Check the number and try again.',
       };
     }
     return { ok: true };
@@ -552,12 +533,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const status = (error as { status?: number } | null)?.status;
       return {
         ok: false,
-        error:
-          status === 429
-            ? 'Too many attempts. Wait a moment and try again.'
-            : isAuthNetworkError(error)
-              ? 'Could not connect. Check your connection and try again.'
-              : 'That code is invalid or expired. Request a new code and try again.',
+        error: status === 429 ? 'Too many attempts. Wait a moment and try again.' : 'That code is invalid or expired. Request a new code and try again.',
       };
     }
 

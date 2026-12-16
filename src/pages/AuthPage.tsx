@@ -57,8 +57,6 @@ export const AuthPage: React.FC = () => {
     try {
       const result = await loginWithGoogle();
       if (!result.ok) setError(result.error ?? 'Google sign-in failed.');
-    } catch {
-      setError('Google sign-in could not connect. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -145,8 +143,6 @@ export const AuthPage: React.FC = () => {
         }
         navigate('/profile');
       }
-    } catch {
-      setError("We couldn't complete your request. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -334,7 +330,6 @@ export const AuthPage: React.FC = () => {
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      readOnly={phoneCodeSent}
                       placeholder="+91 98765 43210"
                       autoComplete="tel"
                       className="w-full bg-transparent text-sm outline-none"
