@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
-      allowedHosts: ['sb-2vi62baysrqe.vercel.run'],
+      allowedHosts: ['sb-2vi62baysrqe.vercel.run', 'sb-7nscs1edcpjc.vercel.run'],
     },
     define: {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
