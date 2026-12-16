@@ -80,7 +80,7 @@ export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
       <CampusProvider>
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <BrowserRouter>
           <Suspense fallback={<div className="p-8"><PageFallback /></div>}>
             <Routes>
               <Route path="/auth" element={<AuthPage />} />

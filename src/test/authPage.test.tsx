@@ -25,7 +25,7 @@ vi.mock('@/app/CampusContext', () => ({
 
 const renderAuthPage = () =>
   render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter>
       <AuthPage />
     </MemoryRouter>,
   );
