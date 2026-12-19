@@ -42,8 +42,8 @@ export const AuthPage: React.FC = () => {
   const [phoneCode, setPhoneCode] = useState('');
   const [phoneCodeSent, setPhoneCodeSent] = useState(false);
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('aarav.kulkarni@nmiet.edu.in');
-  const [password, setPassword] = useState('demo1234');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

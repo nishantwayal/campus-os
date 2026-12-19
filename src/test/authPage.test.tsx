@@ -30,6 +30,15 @@ const renderAuthPage = () =>
     </MemoryRouter>,
   );
 
+describe('login form defaults', () => {
+  it('starts with empty email and password fields', () => {
+    renderAuthPage();
+
+    expect(screen.getByLabelText('Email Address')).toHaveValue('');
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+  });
+});
+
 describe('mobile sign-in error handling', () => {
   beforeEach(() => {
     vi.clearAllMocks();
