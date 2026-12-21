@@ -13,7 +13,7 @@
 
 - In Supabase **Authentication → Providers**, enable Google and configure the OAuth client ID and secret from Google Cloud.
 - Add the deployed app URL (for example `https://campus.example.com/auth`) to Supabase's allowed redirect URLs. Set `VITE_SUPABASE_REDIRECT_URL` to that URL in the frontend environment.
-- To enable mobile sign-in, enable the Phone provider and configure an SMS provider and its credentials in Supabase. Users can sign in by SMS only when the phone number is already linked to their account.
+- Phone sign-in is currently disabled in the app. Re-enable it only after configuring an SMS provider and a phone-number linking/verification flow.
 - Apply provider-specific rate limits and test both callback and SMS delivery settings before launch.
 
 ## 3. Online Payment Integration (Optional — Food Express)
@@ -31,7 +31,7 @@
 
 1. Build command: `npm run build`
 2. Output directory: `dist`
-3. Configure SPA fallback rewrite so all React Router paths (`/academics`, `/food-express`, `/admin`, etc.) serve `/index.html`.
+3. Vercel SPA fallback is configured in the repository's `vercel.json`; all React Router paths and Supabase auth callbacks (including `/auth`) serve `/index.html`.
 4. Set environment variables:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`

@@ -7,6 +7,7 @@ import { AcademicHubPage } from '@/modules/academics/AcademicHubPage';
 import { AdministrationPage } from '@/modules/administration/AdministrationPage';
 import { ShareSpacePage } from '@/modules/sharespace/ShareSpacePage';
 import { HelpdeskPage } from '@/modules/helpdesk/HelpdeskPage';
+import { AuthPage } from '@/pages/AuthPage';
 
 const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <CampusProvider>
@@ -43,6 +44,20 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
     );
 
     expect(ctxRef.current?.currentUser).toBeNull();
+  });
+
+  it('offers email and Google sign-in without exposing unavailable phone sign-in', () => {
+    render(
+      <Wrapper>
+        <AuthPage />
+      </Wrapper>,
+    );
+
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Email Address/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Password/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Mobile number/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Mobile Number/i)).not.toBeInTheDocument();
   });
 
   it('blocks student from accessing Administration Portal', () => {
