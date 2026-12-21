@@ -76,6 +76,7 @@ export interface UserProfile {
   divisionId: string | null;
   enrollmentNo?: string;
   batch?: '1' | '2' | '3';
+  requestedRole?: UserRole;
   verificationStatus: VerificationStatus;
   roles: UserRole[];
   bio?: string;

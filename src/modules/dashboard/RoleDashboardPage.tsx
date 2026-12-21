@@ -7,6 +7,14 @@ import { formatRoleLabel } from '@/lib/utils';
 import type { UserRole } from '@/types/campus';
 
 const WORKSPACE_LINKS: Partial<Record<UserRole, { label: string; description: string; route: string; icon: React.ElementType }[]>> = {
+  student: [
+    { label: 'Academic Hub', description: 'Assignments, notes, and learning resources.', route: '/academics', icon: BookOpen },
+    { label: 'Class timetable', description: 'See your section schedule and attendance.', route: '/timetable', icon: CalendarClock },
+    { label: 'ShareSpace', description: 'Borrow, share, or list campus resources.', route: '/sharespace', icon: Package },
+    { label: 'Food Express', description: 'Order from the campus canteen.', route: '/food-express', icon: UtensilsCrossed },
+    { label: 'Campus community', description: 'Join discussions and connect with students.', route: '/community', icon: Users },
+    { label: 'Events & clubs', description: 'Explore campus activities and events.', route: '/events', icon: CalendarDays },
+  ],
   senior: [
     { label: 'Mentor students', description: 'Manage mentorship requests and availability.', route: '/senior-connect', icon: GraduationCap },
     { label: 'Campus community', description: 'Join discussions and connect with students.', route: '/community', icon: Users },
@@ -56,26 +64,43 @@ const WORKSPACE_LINKS: Partial<Record<UserRole, { label: string; description: st
   ],
 };
 
-export const RoleDashboardPage: React.FC = () => {
+export const RoleDashboardPage: React.FC<{ roleOverride?: UserRole; previewOnly?: boolean }> = ({
+  roleOverride,
+  previewOnly = false,
+}) => {
   const { activeRole, currentUser } = useCampus();
-  const links = WORKSPACE_LINKS[activeRole] ?? WORKSPACE_LINKS.student ?? [];
+  const role = roleOverride ?? activeRole;
+  const links = WORKSPACE_LINKS[role] ?? WORKSPACE_LINKS.student ?? [];
 
   return (
     <PageTransition className="space-y-6">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-          {formatRoleLabel(activeRole)} workspace
+          {formatRoleLabel(role)} workspace{previewOnly ? ' preview' : ''}
         </p>
         <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">
           Welcome, {currentUser?.fullName.split(' ')[0] ?? 'there'}
         </h1>
         <p className="mt-1 text-sm text-navy-400 dark:text-campusSlate-300">
-          Your workspace is organized around the tools and responsibilities for your approved role.
+          {previewOnly
+            ? 'Preview only. This does not switch accounts or grant the selected role’s permissions.'
+            : 'Your workspace is organized around the tools and responsibilities for your approved role.'}
         </p>
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {links.map(({ label, description, route, icon: Icon }) => (
+        {links.map(({ label, description, route, icon: Icon }) =>
+          previewOnly ? (
+            <div key={route} className="h-full">
+              <SurfaceCard className="h-full">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber/15 text-amber-700 dark:text-amber-300">
+                  <Icon className="h-5 w-5" />
+                </div>
+                <h2 className="mt-4 font-display text-base font-bold">{label}</h2>
+                <p className="mt-1 text-xs leading-relaxed text-navy-400 dark:text-campusSlate-300">{description}</p>
+              </SurfaceCard>
+            </div>
+          ) : (
           <Link key={route} to={route} className="group">
             <SurfaceCard className="h-full transition group-hover:-translate-y-0.5 group-hover:border-amber/40">
               <div className="flex items-start justify-between gap-3">
@@ -88,7 +113,8 @@ export const RoleDashboardPage: React.FC = () => {
               <p className="mt-1 text-xs leading-relaxed text-navy-400 dark:text-campusSlate-300">{description}</p>
             </SurfaceCard>
           </Link>
-        ))}
+          ),
+        )}
       </div>
     </PageTransition>
   );
