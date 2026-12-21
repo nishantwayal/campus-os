@@ -9,7 +9,14 @@
    - `supabase/migrations/003_storage_and_rpcs.sql` — Private storage buckets (`academic-resources`, `assignment-submissions`, `sharespace-images`, `helpdesk-attachments`), backend-enforced `transition_food_order` RPC, and `verify_delivery_pin` RPC.
 3. Run `supabase/seed.sql` to populate roles, NMIET (`col_nmiet`), branches, semesters, First-Year divisions `A`–`P`, and approved campus delivery locations.
 
-## 2. Online Payment Integration (Optional — Food Express)
+## 2. Authentication Providers
+
+- In Supabase **Authentication → Providers**, enable Google and configure the OAuth client ID and secret from Google Cloud.
+- Add the deployed app URL (for example `https://campus.example.com/auth`) to Supabase's allowed redirect URLs. Set `VITE_SUPABASE_REDIRECT_URL` to that URL in the frontend environment.
+- To enable mobile sign-in, enable the Phone provider and configure an SMS provider and its credentials in Supabase. Users can sign in by SMS only when the phone number is already linked to their account.
+- Apply provider-specific rate limits and test both callback and SMS delivery settings before launch.
+
+## 3. Online Payment Integration (Optional — Food Express)
 
 - Never place payment gateway secrets (`RAZORPAY_KEY_SECRET`) in frontend `.env` variables.
 - Deploy the `supabase/functions/verify-payment/index.ts` Edge Function:
@@ -20,7 +27,7 @@
 - Set `VITE_PAYMENT_PROVIDER=razorpay` and `VITE_RAZORPAY_KEY_ID=rzp_live_...` in your frontend environment only after deploying the Edge Function.
 - Until configured, Food Express safely restricts checkout to **Cash at Delivery** and **UPI at Delivery**, and never marks online payments as `paid_verified` from client state.
 
-## 3. Frontend Deployment (Vercel / Netlify / Cloudflare Pages)
+## 4. Frontend Deployment (Vercel / Netlify / Cloudflare Pages)
 
 1. Build command: `npm run build`
 2. Output directory: `dist`
@@ -31,7 +38,7 @@
    - `VITE_APP_NAME=Campus OS`
    - `VITE_DEFAULT_COLLEGE_SLUG=nmiet`
 
-## 4. Security Checklist Before Launch
+## 5. Security Checklist Before Launch
 
 - Verify RLS is enabled on every table (`002_rls_policies.sql`).
 - Confirm only trusted Super Admins have `super_admin` rows in `public.user_roles`.

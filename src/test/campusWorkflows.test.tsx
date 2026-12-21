@@ -25,11 +25,24 @@ const AuthHarness: React.FC<{ ctxRef: React.MutableRefObject<ReturnType<typeof u
 describe('Campus OS Role & Workflow Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('campus_os_active_user_v1', 'usr_student');
   });
 
   it('loads only recognized Supabase roles and defaults to student when none exist', () => {
     expect(mapSupabaseRoleKeys(['super_admin', 'unknown_role', 'super_admin'])).toEqual(['super_admin']);
     expect(mapSupabaseRoleKeys([])).toEqual(['student']);
+  });
+
+  it('starts Demo Mode signed out when there is no saved user session', () => {
+    localStorage.removeItem('campus_os_active_user_v1');
+    const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
+    render(
+      <Wrapper>
+        <AuthHarness ctxRef={ctxRef} />
+      </Wrapper>,
+    );
+
+    expect(ctxRef.current?.currentUser).toBeNull();
   });
 
   it('blocks student from accessing Administration Portal', () => {

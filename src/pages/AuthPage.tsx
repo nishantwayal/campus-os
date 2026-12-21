@@ -24,19 +24,22 @@ export const AuthPage: React.FC = () => {
   const {
     isDemoMode,
     isAuthReady,
+    isPasswordRecovery,
     currentUser,
     state,
     loginWithEmail,
     loginWithGoogle,
     sendPhoneLoginCode,
     verifyPhoneLoginCode,
+    sendPasswordReset,
+    updatePassword,
     registerAccount,
     switchDemoPersona,
     pushToast,
   } = useCampus();
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
   const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('email');
   const [phone, setPhone] = useState('');
   const [phoneCode, setPhoneCode] = useState('');
@@ -44,12 +47,24 @@ export const AuthPage: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('aarav.kulkarni@nmiet.edu.in');
   const [password, setPassword] = useState('demo1234');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (isAuthReady && currentUser) navigate('/', { replace: true });
-  }, [currentUser, isAuthReady, navigate]);
+    if (isPasswordRecovery) {
+      setPassword('');
+      setConfirmPassword('');
+      setError(null);
+      setMode('reset');
+    }
+  }, [isPasswordRecovery]);
+
+  useEffect(() => {
+    if (isAuthReady && currentUser && !isPasswordRecovery && mode !== 'reset') {
+      navigate('/', { replace: true });
+    }
+  }, [currentUser, isAuthReady, isPasswordRecovery, mode, navigate]);
 
   const handleGoogleSignIn = async () => {
     setError(null);
@@ -57,6 +72,8 @@ export const AuthPage: React.FC = () => {
     try {
       const result = await loginWithGoogle();
       if (!result.ok) setError(result.error ?? 'Google sign-in failed.');
+    } catch {
+      setError('Google sign-in could not be completed. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -67,18 +84,37 @@ export const AuthPage: React.FC = () => {
     setError(null);
 
     if (mode === 'forgot') {
-      if (!email.includes('@')) {
-        setError('Enter your registered email address.');
+      const parsedEmail = z.string().email('Enter a valid registered email address.').safeParse(email);
+      if (!parsedEmail.success) {
+        setError(parsedEmail.error.issues[0]?.message ?? 'Enter your registered email address.');
         return;
       }
-      pushToast({
-        type: 'info',
-        title: 'Password reset flow',
-        description: isDemoMode
-          ? 'In Demo Mode, no email server is connected. Switch personas or use any 4+ char password.'
-          : 'Check your inbox for the Supabase password reset link.',
-      });
-      setMode('login');
+      if (isDemoMode) {
+        pushToast({
+          type: 'info',
+          title: 'Password reset unavailable',
+          description: 'Demo Mode has no email server. Switch personas or use any 4+ character password.',
+        });
+        setMode('login');
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const result = await sendPasswordReset(parsedEmail.data);
+        if (!result.ok) {
+          setError(result.error ?? 'Could not send a password reset email.');
+          return;
+        }
+        pushToast({
+          type: 'info',
+          title: 'Check your inbox',
+          description: 'Use the password reset link to choose a new password.',
+        });
+        setMode('login');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -130,6 +166,24 @@ export const AuthPage: React.FC = () => {
           return;
         }
         navigate('/');
+      } else if (mode === 'reset') {
+        const parsedPassword = z.string().min(6, 'Password must be at least 6 characters.').safeParse(password);
+        if (!parsedPassword.success) {
+          setError(parsedPassword.error.issues[0]?.message ?? 'Enter a valid password.');
+          return;
+        }
+        if (password !== confirmPassword) {
+          setError('Passwords do not match.');
+          return;
+        }
+        const result = await updatePassword(parsedPassword.data);
+        if (!result.ok) {
+          setError(result.error ?? 'Could not update your password.');
+          return;
+        }
+        pushToast({ type: 'success', title: 'Password updated' });
+        setMode('login');
+        navigate('/', { replace: true });
       } else {
         const parsed = registerSchema.safeParse({ fullName, email, password });
         if (!parsed.success) {
@@ -143,6 +197,8 @@ export const AuthPage: React.FC = () => {
         }
         navigate('/profile');
       }
+    } catch {
+      setError('The request could not be completed. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -220,28 +276,30 @@ export const AuthPage: React.FC = () => {
 
         {/* Right Auth Card */}
         <SurfaceCard className="order-1 lg:order-2 lg:col-span-6">
-          <div className="mb-5 flex gap-2 rounded-xl bg-ivory p-1 dark:bg-navy-900">
-            {(['login', 'register'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => {
-                  setMode(tab);
-                  setLoginMethod('email');
-                  setPhoneCodeSent(false);
-                  setPhoneCode('');
-                  setError(null);
-                }}
-                className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${
-                  mode === tab
-                    ? 'bg-navy text-ivory shadow-sm dark:bg-amber dark:text-navy-900'
-                    : 'text-navy-400 hover:text-navy dark:text-campusSlate-300'
-                }`}
-              >
-                {tab === 'login' ? 'Sign In' : 'Create Account'}
-              </button>
-            ))}
-          </div>
+          {mode !== 'reset' && (
+            <div className="mb-5 flex gap-2 rounded-xl bg-ivory p-1 dark:bg-navy-900">
+              {(['login', 'register'] as const).map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setMode(tab);
+                    setLoginMethod('email');
+                    setPhoneCodeSent(false);
+                    setPhoneCode('');
+                    setError(null);
+                  }}
+                  className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${
+                    mode === tab
+                      ? 'bg-navy text-ivory shadow-sm dark:bg-amber dark:text-navy-900'
+                      : 'text-navy-400 hover:text-navy dark:text-campusSlate-300'
+                  }`}
+                >
+                  {tab === 'login' ? 'Sign In' : 'Create Account'}
+                </button>
+              ))}
+            </div>
+          )}
 
           {mode === 'login' && (
             <div className="mb-5 space-y-4">
@@ -300,7 +358,7 @@ export const AuthPage: React.FC = () => {
               </div>
             )}
 
-            {(mode !== 'login' || loginMethod === 'email') && (
+            {(mode === 'register' || mode === 'forgot' || (mode === 'login' && loginMethod === 'email')) && (
               <div>
                 <label htmlFor="email" className="mb-1 block text-xs font-semibold">Email Address</label>
                 <div className="flex items-center gap-2 rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 focus-within:border-amber dark:border-ivory/15 dark:bg-navy-900">
@@ -371,7 +429,7 @@ export const AuthPage: React.FC = () => {
               </div>
             )}
 
-            {mode !== 'forgot' && !(mode === 'login' && loginMethod === 'phone') && (
+            {mode !== 'forgot' && mode !== 'reset' && !(mode === 'login' && loginMethod === 'phone') && (
               <div>
                 <label htmlFor="password" className="mb-1 block text-xs font-semibold">Password</label>
                 <div className="flex items-center gap-2 rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 focus-within:border-amber dark:border-ivory/15 dark:bg-navy-900">
@@ -388,6 +446,35 @@ export const AuthPage: React.FC = () => {
                   />
                 </div>
               </div>
+            )}
+
+            {mode === 'reset' && (
+              <>
+                <div>
+                  <label htmlFor="password" className="mb-1 block text-xs font-semibold">New Password</label>
+                  <input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="new-password"
+                    className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="confirmPassword" className="mb-1 block text-xs font-semibold">Confirm New Password</label>
+                  <input
+                    id="confirmPassword"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    autoComplete="new-password"
+                    className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                    required
+                  />
+                </div>
+              </>
             )}
 
             {error && (
@@ -410,27 +497,31 @@ export const AuthPage: React.FC = () => {
                     : 'Sign In to Campus OS'
                   : mode === 'register'
                     ? 'Register Account (Unverified)'
-                    : 'Send Reset Link'}
+                    : mode === 'forgot'
+                      ? 'Send Reset Link'
+                      : 'Update Password'}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>
 
-            <div className="flex items-center justify-between text-xs text-navy-400 dark:text-campusSlate-300">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode(mode === 'forgot' ? 'login' : 'forgot');
-                  setLoginMethod('email');
-                  setPhoneCodeSent(false);
-                  setPhoneCode('');
-                  setError(null);
-                }}
-                className="hover:underline"
-              >
-                {mode === 'forgot' ? 'Back to Sign In' : 'Forgot password?'}
-              </button>
-              {mode === 'register' && <span>College verification follows registration</span>}
-            </div>
+            {mode !== 'reset' && (
+              <div className="flex items-center justify-between text-xs text-navy-400 dark:text-campusSlate-300">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === 'forgot' ? 'login' : 'forgot');
+                    setLoginMethod('email');
+                    setPhoneCodeSent(false);
+                    setPhoneCode('');
+                    setError(null);
+                  }}
+                  className="hover:underline"
+                >
+                  {mode === 'forgot' ? 'Back to Sign In' : 'Forgot password?'}
+                </button>
+                {mode === 'register' && <span>College verification follows registration</span>}
+              </div>
+            )}
           </form>
         </SurfaceCard>
       </div>

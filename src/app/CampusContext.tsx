@@ -196,6 +196,7 @@ function loadPersistedState(): CampusStoreState {
 interface CampusContextValue {
   isDemoMode: boolean;
   isAuthReady: boolean;
+  isPasswordRecovery: boolean;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   currentUser: UserProfile | null;
@@ -210,6 +211,8 @@ interface CampusContextValue {
   loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
   sendPhoneLoginCode: (phone: string) => Promise<{ ok: boolean; error?: string }>;
   verifyPhoneLoginCode: (phone: string, token: string) => Promise<{ ok: boolean; error?: string }>;
+  sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  updatePassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
   registerAccount: (input: { fullName: string; email: string; password: string }) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   switchDemoPersona: (userId: string) => void;
@@ -297,9 +300,10 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [currentUserId, setCurrentUserId] = useState<string | null>(() => {
     // In live mode the identity must come from a verified Supabase session, never from localStorage.
     if (isSupabaseConfigured) return null;
-    return localStorage.getItem(AUTH_USER_KEY) || 'usr_student';
+    return localStorage.getItem(AUTH_USER_KEY);
   });
   const [isAuthReady, setIsAuthReady] = useState(!isSupabaseConfigured);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem(THEME_KEY);
     return saved === 'dark' ? 'dark' : 'light';
@@ -442,13 +446,16 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    supabase.auth.getSession().then(async ({ data }) => {
+    supabase.auth.getSession().then(async ({ data, error }) => {
       if (!active) return;
-      await syncSupabaseUser(data.session?.user ?? null);
-      if (!active) return;
-      setIsAuthReady(true);
+      if (!error) await syncSupabaseUser(data.session?.user ?? null);
+      if (active) setIsAuthReady(true);
+    }).catch(() => {
+      if (active) setIsAuthReady(true);
     });
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
+      if (event === 'SIGNED_OUT') setIsPasswordRecovery(false);
       setTimeout(() => {
         void syncSupabaseUser(session?.user ?? null);
       }, 0);
@@ -540,6 +547,29 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     await syncSupabaseUser(data.user);
     return { ok: true };
   }, [syncSupabaseUser]);
+
+  const sendPasswordReset = useCallback(async (email: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabase) {
+      return { ok: false, error: 'Password reset requires a connected Supabase project.' };
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: supabaseAuthRedirectUrl || `${window.location.origin}/auth`,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  }, []);
+
+  const updatePassword = useCallback(async (password: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!supabase) {
+      return { ok: false, error: 'Password updates require a connected Supabase project.' };
+    }
+
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { ok: false, error: error.message };
+    setIsPasswordRecovery(false);
+    return { ok: true };
+  }, []);
 
   const registerAccount = useCallback(
     async (input: { fullName: string; email: string; password: string }): Promise<{ ok: boolean; error?: string }> => {
@@ -1654,6 +1684,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const value: CampusContextValue = {
     isDemoMode,
     isAuthReady,
+    isPasswordRecovery,
     theme,
     toggleTheme,
     currentUser,
@@ -1666,6 +1697,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   loginWithGoogle,
   sendPhoneLoginCode,
   verifyPhoneLoginCode,
+  sendPasswordReset,
+  updatePassword,
   registerAccount,
   logout,
     switchDemoPersona,
