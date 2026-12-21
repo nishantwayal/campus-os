@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { BadgeCheck, GraduationCap, MessageSquare, Send, Star } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { hasAnyRole } from '@/lib/utils';
+import { hasAnyRole, hasCampusAccess } from '@/lib/utils';
 
 export const SeniorConnectPage: React.FC = () => {
   const {
@@ -16,7 +16,7 @@ export const SeniorConnectPage: React.FC = () => {
   const navigate = useNavigate();
 
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const isSenior = currentUser ? hasAnyRole(currentUser.roles, ['senior', 'super_admin']) : false;
 
   const [selectedMentorId, setSelectedMentorId] = useState<string | null>(null);
@@ -42,7 +42,7 @@ export const SeniorConnectPage: React.FC = () => {
       <EmptyState
         icon={<GraduationCap className="h-6 w-6 text-amber" />}
         title="Senior Connect Locked"
-        description="Verify your college affiliation to connect with verified seniors for subject, exam, and career guidance."
+        description="Choose your college affiliation to connect with verified seniors for subject, exam, and career guidance. Student proof is not required."
       />
     );
   }

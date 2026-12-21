@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import type { UserRole } from '@/types/campus';
+import type { UserProfile, UserRole } from '@/types/campus';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -24,6 +24,18 @@ export function formatRoleLabel(role: UserRole): string {
 
 export function hasAnyRole(userRoles: UserRole[], allowed: UserRole[]): boolean {
   return userRoles.some((role) => allowed.includes(role));
+}
+
+export function hasCampusAccess(
+  user: Pick<UserProfile, 'collegeId' | 'roles' | 'verificationStatus'> | null | undefined,
+): boolean {
+  if (!user) return false;
+  if (user.verificationStatus === 'suspended') return false;
+  if (user.verificationStatus === 'verified') return true;
+  return (
+    user.roles.includes('student') &&
+    Boolean(user.collegeId)
+  );
 }
 
 export function formatCurrencyInr(amount: number): string {

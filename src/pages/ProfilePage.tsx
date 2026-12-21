@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Building2, CheckCircle2, FileCheck2, ShieldAlert, UserCog } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatRoleLabel } from '@/lib/utils';
+import { formatRoleLabel, hasCampusAccess } from '@/lib/utils';
 import type { UserRole } from '@/types/campus';
 
 const REQUESTABLE_ROLES: UserRole[] = [
@@ -43,15 +43,16 @@ export const ProfilePage: React.FC = () => {
     currentUser?.divisionId ?? divisionsForSelection[0]?.id ?? '',
   );
   const [requestedRole, setRequestedRole] = useState<UserRole>('student');
-  const [documentRef, setDocumentRef] = useState('College_ID_Card_2026.pdf');
+  const [documentRef, setDocumentRef] = useState('');
   const [notes, setNotes] = useState('');
 
   if (!currentUser) return null;
 
   const myRequests = state.verificationRequests.filter((r) => r.userId === currentUser.id);
 
+  const hasAccess = hasCampusAccess(currentUser);
   const statusTone =
-    currentUser.verificationStatus === 'verified'
+    hasAccess
       ? 'green'
       : currentUser.verificationStatus === 'verification_pending'
         ? 'amber'
@@ -67,7 +68,7 @@ export const ProfilePage: React.FC = () => {
       semesterId: semesterId || semestersForCollege[0]?.id || '',
       divisionId: divisionId || divisionsForSelection[0]?.id || '',
       requestedRole,
-      documentRef,
+      documentRef: requestedRole === 'student' ? undefined : documentRef,
       notes,
     });
   };
@@ -78,7 +79,7 @@ export const ProfilePage: React.FC = () => {
         <div>
           <h1 className="font-display text-2xl font-bold">Profile, College Affiliation & Verification</h1>
           <p className="text-sm text-navy-400 dark:text-campusSlate-300">
-            Account registration is separated from college verification and privileged role approval.
+            Students choose their campus without uploading proof. All other campus roles require proof and moderator approval.
           </p>
         </div>
         {isDemoMode && (
@@ -105,7 +106,11 @@ export const ProfilePage: React.FC = () => {
                 <p className="text-xs text-navy-400 dark:text-campusSlate-300">{currentUser.email}</p>
               </div>
             </div>
-            <Badge tone={statusTone}>{currentUser.verificationStatus.replace('_', ' ')}</Badge>
+            <Badge tone={statusTone}>
+              {hasAccess && currentUser.verificationStatus !== 'verified'
+                ? 'Student access'
+                : currentUser.verificationStatus.replace('_', ' ')}
+            </Badge>
           </div>
 
           <div className="space-y-2 rounded-xl border border-navy/10 bg-ivory p-3.5 text-xs dark:border-ivory/10 dark:bg-navy-900/60">
@@ -134,8 +139,7 @@ export const ProfilePage: React.FC = () => {
               <CheckCircle2 className="h-4 w-4" /> Security Guarantee
             </div>
             <p className="mt-1">
-              Selecting a privileged role in the form submits an approval request to Campus Moderators /
-              Super Admin. Users can never self-grant Faculty, Canteen Owner, or Moderator access.
+            Student affiliation grants student access without identity proof. Every other role stays pending until a Moderator or Super Admin reviews the submitted proof.
             </p>
           </div>
         </SurfaceCard>
@@ -143,7 +147,7 @@ export const ProfilePage: React.FC = () => {
         {/* College Affiliation & Verification Form */}
         <SurfaceCard className="lg:col-span-7">
           <h2 className="mb-4 flex items-center gap-2 font-display text-base font-bold">
-            <Building2 className="h-4 w-4 text-amber" /> College Affiliation & Identity Verification
+            <Building2 className="h-4 w-4 text-amber" /> Student Affiliation & Role Verification
           </h2>
           <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
@@ -157,7 +161,13 @@ export const ProfilePage: React.FC = () => {
                   const firstSem = state.semesters.find((s) => s.collegeId === nextCol)?.id ?? '';
                   setBranchId(firstBranch);
                   setSemesterId(firstSem);
+                  setDivisionId(
+                    state.divisions.find(
+                      (d) => d.collegeId === nextCol && d.branchId === firstBranch,
+                    )?.id ?? '',
+                  );
                 }}
+                required
                 className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
               >
                 {state.colleges.map((c) => (
@@ -173,6 +183,7 @@ export const ProfilePage: React.FC = () => {
               <select
                 value={branchId}
                 onChange={(e) => setBranchId(e.target.value)}
+                required
                 className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
               >
                 {branchesForCollege.map((b) => (
@@ -188,6 +199,7 @@ export const ProfilePage: React.FC = () => {
               <select
                 value={semesterId}
                 onChange={(e) => setSemesterId(e.target.value)}
+                required
                 className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
               >
                 {semestersForCollege.map((s) => (
@@ -203,6 +215,7 @@ export const ProfilePage: React.FC = () => {
               <select
                 value={divisionId}
                 onChange={(e) => setDivisionId(e.target.value)}
+                required
                 className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
               >
                 {divisionsForSelection.map((d) => (
@@ -214,7 +227,7 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold">Requested Role (Approval Required)</label>
+              <label className="mb-1 block text-xs font-semibold">Choose your campus role</label>
               <select
                 value={requestedRole}
                 onChange={(e) => setRequestedRole(e.target.value as UserRole)}
@@ -228,35 +241,40 @@ export const ProfilePage: React.FC = () => {
               </select>
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold">ID Card / Appointment Proof Reference</label>
-              <input
-                type="text"
-                value={documentRef}
-                onChange={(e) => setDocumentRef(e.target.value)}
-                placeholder="e.g. NMIET_ID_2026.pdf"
-                className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                required
-              />
-            </div>
+            {requestedRole !== 'student' && (
+              <>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold">Role proof reference (required)</label>
+                  <input
+                    type="text"
+                    value={documentRef}
+                    onChange={(e) => setDocumentRef(e.target.value)}
+                    placeholder="e.g. Staff ID, appointment letter, CR authorization"
+                    className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                    required
+                  />
+                </div>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold">Notes for Moderator</label>
-              <input
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Enrollment number or department note"
-                className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
-              />
-            </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold">Notes for Moderator</label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Enrollment number or department note"
+                    className="w-full rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="sm:col-span-2">
               <button
                 type="submit"
                 className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-ivory hover:bg-navy-600 dark:bg-amber dark:text-navy-900"
               >
-                <FileCheck2 className="h-4 w-4" /> Submit Verification Request
+                <FileCheck2 className="h-4 w-4" />
+                {requestedRole === 'student' ? 'Save Student Affiliation' : 'Submit Role Proof for Approval'}
               </button>
             </div>
           </form>
@@ -295,18 +313,18 @@ export const ProfilePage: React.FC = () => {
         </SurfaceCard>
       </div>
 
-      {/* Clear 5-state explanation */}
+      {/* Campus access and role verification states */}
       <SurfaceCard>
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-navy-400">
           <ShieldAlert className="h-4 w-4 text-amber" /> Campus Verification States
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-5">
           {[
-            { s: 'Unverified', d: 'Open registration complete; no college data access.' },
-            { s: 'Verification Pending', d: 'Affiliation & proof queued for Moderator review.' },
-            { s: 'Verified', d: 'Full access to college-scoped modules & roles.' },
-            { s: 'Rejected', d: 'Resubmit valid college proof in Profile.' },
-            { s: 'Suspended', d: 'Restricted by college Moderator/Admin.' },
+            { s: 'Student access', d: 'Choose your college and program. No student proof or review is required.' },
+            { s: 'Role pending', d: 'Proof for non-student roles is queued for Moderator review.' },
+            { s: 'Verified role', d: 'Approved campus role with its permissions.' },
+            { s: 'Rejected', d: 'Role proof was rejected; you can submit a new request.' },
+            { s: 'Suspended', d: 'Campus access is restricted by a Moderator or Admin.' },
           ].map((item) => (
             <div key={item.s} className="rounded-xl border border-navy/10 bg-ivory p-3 text-xs dark:border-ivory/10 dark:bg-navy-900/60">
               <div className="font-semibold">{item.s}</div>

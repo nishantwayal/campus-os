@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatRelativeTime, hasAnyRole } from '@/lib/utils';
+import { formatRelativeTime, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 
 export const CommunityPage: React.FC = () => {
   const {
@@ -44,7 +44,7 @@ export const CommunityPage: React.FC = () => {
   const [newRecipientId, setNewRecipientId] = useState('');
 
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const isModerator = currentUser ? hasAnyRole(currentUser.roles, ['moderator', 'super_admin']) : false;
 
   const groups = useMemo(
@@ -78,7 +78,7 @@ export const CommunityPage: React.FC = () => {
   const collegePeers = useMemo(
     () =>
       state.users.filter(
-        (u) => u.collegeId === collegeId && u.id !== currentUser?.id && u.verificationStatus === 'verified',
+        (u) => u.collegeId === collegeId && u.id !== currentUser?.id && hasCampusAccess(u),
       ),
     [collegeId, currentUser?.id, state.users],
   );
@@ -88,7 +88,7 @@ export const CommunityPage: React.FC = () => {
       <EmptyState
         icon={<Users className="h-6 w-6 text-amber" />}
         title="Campus Community Locked"
-        description="Complete college verification to join branch/semester study groups, ask anonymous academic questions, or message peers."
+        description="Choose your college affiliation to join branch/semester study groups, ask anonymous academic questions, or message peers. Student proof is not required."
       />
     );
   }

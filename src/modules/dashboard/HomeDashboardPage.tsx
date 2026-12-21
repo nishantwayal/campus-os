@@ -16,6 +16,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
+import { hasCampusAccess } from '@/lib/utils';
 import {
   Badge,
   Campus3DEmblem,
@@ -31,7 +32,7 @@ export const HomeDashboardPage: React.FC = () => {
   const navigate = useNavigate();
 
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
 
   const branch = state.branches.find((b) => b.id === currentUser?.branchId);
   const semester = state.semesters.find((s) => s.id === currentUser?.semesterId);
@@ -219,14 +220,14 @@ export const HomeDashboardPage: React.FC = () => {
       {!isVerified ? (
         <EmptyState
           icon={<ShieldAlert className="h-6 w-6 text-amber" />}
-          title="College Verification Required"
-          description="Your account is registered, but restricted college records (Academic Hub, ShareSpace, Community, Canteen ordering, and Timetable) stay locked until your college affiliation is verified."
+          title="Choose Your College"
+          description="Set your college, branch, semester and division in your profile to unlock student access. Students do not need to upload proof."
           action={
             <Link
               to="/profile"
               className="inline-flex items-center gap-2 rounded-xl bg-navy px-4 py-2 text-sm font-semibold text-ivory dark:bg-amber dark:text-navy-900"
             >
-              Go to Profile & Verification
+              Set Up Student Affiliation
             </Link>
           }
         />

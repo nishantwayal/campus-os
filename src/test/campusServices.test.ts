@@ -46,7 +46,7 @@ describe('Attendance Calculation Service', () => {
 });
 
 describe('Multi-College Tenant Isolation & Search Permissions', () => {
-  it('isolates PIED records from NMIET students and blocks unverified accounts', () => {
+  it('isolates colleges while allowing affiliated students to access campus search without proof', () => {
     const nmietStudent = DEMO_USERS.find((u) => u.id === 'usr_student')!;
     const results = runGlobalSearch('PIED', {
       viewer: nmietStudent,
@@ -62,9 +62,13 @@ describe('Multi-College Tenant Isolation & Search Permissions', () => {
     });
     expect(results).toHaveLength(0);
 
-    const unverifiedUser = { ...nmietStudent, verificationStatus: 'unverified' as const };
-    const unverifiedResults = runGlobalSearch('Physics', {
-      viewer: unverifiedUser,
+    const unaffiliatedUser = {
+      ...nmietStudent,
+      collegeId: null,
+      verificationStatus: 'unverified' as const,
+    };
+    const unaffiliatedResults = runGlobalSearch('Physics', {
+      viewer: unaffiliatedUser,
       profiles: DEMO_USERS,
       subjects: DEMO_SUBJECTS,
       resources: DEMO_RESOURCES,
@@ -75,7 +79,22 @@ describe('Multi-College Tenant Isolation & Search Permissions', () => {
       opportunities: DEMO_OPPORTUNITIES,
       foodItems: DEMO_FOOD_ITEMS,
     });
-    expect(unverifiedResults).toHaveLength(0);
+    expect(unaffiliatedResults).toHaveLength(0);
+
+    const affiliatedStudent = { ...nmietStudent, verificationStatus: 'unverified' as const };
+    const studentResults = runGlobalSearch('Physics', {
+      viewer: affiliatedStudent,
+      profiles: DEMO_USERS,
+      subjects: DEMO_SUBJECTS,
+      resources: DEMO_RESOURCES,
+      assignments: DEMO_ASSIGNMENTS,
+      shareListings: DEMO_SHARE_LISTINGS,
+      posts: DEMO_COMMUNITY_POSTS,
+      events: DEMO_EVENTS,
+      opportunities: DEMO_OPPORTUNITIES,
+      foodItems: DEMO_FOOD_ITEMS,
+    });
+    expect(studentResults.length).toBeGreaterThan(0);
   });
 });
 

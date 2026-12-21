@@ -17,7 +17,7 @@ import {
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { paymentConfig } from '@/lib/supabase';
-import { formatCurrencyInr, formatRelativeTime, hasAnyRole } from '@/lib/utils';
+import { formatCurrencyInr, formatRelativeTime, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import { formatOrderStatusLabel } from '@/services/foodOrderService';
 import type { FoodItem, FoodPaymentMethod } from '@/types/campus';
 
@@ -37,7 +37,7 @@ export const FoodExpressPage: React.FC = () => {
   } = useCampus();
 
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const isCanteenStaff = currentUser
     ? hasAnyRole(currentUser.roles, ['canteen_owner', 'canteen_employee', 'super_admin'])
     : false;

@@ -3,7 +3,7 @@ import { CalendarClock, CalendarDays, CheckCircle2, FileUp, Image as ImageIcon, 
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { NMIET_DIVISION_META } from '@/data/nmietFeTimetable';
-import { formatShortDate, hasAnyRole } from '@/lib/utils';
+import { formatShortDate, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import { summarizeOverallAttendance } from '@/services/attendanceService';
 import type { DayOfWeek, TimetableEntry } from '@/types/campus';
 
@@ -29,7 +29,7 @@ const IMPORT_TEMPLATE_JSON = JSON.stringify(
 export const TimetablePage: React.FC = () => {
   const { currentUser, activeCollege, state, importTimetableEntries, pushToast } = useCampus();
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const canVerifyOfficial = currentUser
     ? hasAnyRole(currentUser.roles, ['faculty', 'class_representative', 'super_admin'])
     : false;

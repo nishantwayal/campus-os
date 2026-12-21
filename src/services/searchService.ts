@@ -9,7 +9,7 @@ import type {
   Subject,
   UserProfile,
 } from '@/types/campus';
-import { hasAnyRole } from '@/lib/utils';
+import { hasAnyRole, hasCampusAccess } from '@/lib/utils';
 
 export type SearchCategory =
   | 'Students'
@@ -52,7 +52,7 @@ export function runGlobalSearch(query: string, data: SearchableDataset): SearchR
 
   const { viewer } = data;
   const activeCollegeId = viewer.collegeId;
-  const isVerified = viewer.verificationStatus === 'verified' || hasAnyRole(viewer.roles, ['super_admin']);
+  const isVerified = hasCampusAccess(viewer) || hasAnyRole(viewer.roles, ['super_admin']);
 
   // Unverified users cannot access college-restricted records
   if (!activeCollegeId || !isVerified) {
@@ -66,7 +66,7 @@ export function runGlobalSearch(query: string, data: SearchableDataset): SearchR
     .filter(
       (p) =>
         p.collegeId === activeCollegeId &&
-        p.verificationStatus === 'verified' &&
+        hasCampusAccess(p) &&
         (p.fullName.toLowerCase().includes(q) || (p.enrollmentNo?.toLowerCase().includes(q) ?? false)),
     )
     .slice(0, 4)

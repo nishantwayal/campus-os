@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, ToastViewport } from '@/components/ui/MotionPrimitives';
-import { cn, formatRelativeTime, formatRoleLabel, hasAnyRole } from '@/lib/utils';
+import { cn, formatRelativeTime, formatRoleLabel, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import { runGlobalSearch, type SearchCategory } from '@/services/searchService';
 
 const NAV_ITEMS = [
@@ -110,7 +110,7 @@ export const AppShell: React.FC = () => {
   }, [searchResults]);
 
   const statusTone =
-    currentUser?.verificationStatus === 'verified'
+    hasCampusAccess(currentUser)
       ? 'green'
       : currentUser?.verificationStatus === 'verification_pending'
         ? 'amber'
@@ -186,7 +186,11 @@ export const AppShell: React.FC = () => {
             <div className="mt-4 rounded-2xl border border-navy/10 bg-ivory p-3 dark:border-ivory/10 dark:bg-navy-800">
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-xs font-semibold">{currentUser.fullName}</span>
-                <Badge tone={statusTone}>{currentUser.verificationStatus.replace('_', ' ')}</Badge>
+                <Badge tone={statusTone}>
+                  {hasCampusAccess(currentUser) && currentUser.verificationStatus !== 'verified'
+                    ? 'Student access'
+                    : currentUser.verificationStatus.replace('_', ' ')}
+                </Badge>
               </div>
               <p className="mt-1 truncate text-[11px] text-navy-400 dark:text-campusSlate-300">
                 {currentUser.roles.map(formatRoleLabel).join(', ')}
@@ -249,7 +253,7 @@ export const AppShell: React.FC = () => {
                       Close
                     </button>
                   </div>
-                  {currentUser?.verificationStatus !== 'verified' ? (
+                  {!hasCampusAccess(currentUser) ? (
                     <p className="py-4 text-center text-xs text-amber-600 dark:text-amber-300">
                       Complete college verification to search restricted campus records.
                     </p>
@@ -465,13 +469,14 @@ export const AppShell: React.FC = () => {
           </header>
 
           {/* Verification Status Alert Banner (if unverified / pending / rejected) */}
-          {currentUser && currentUser.verificationStatus !== 'verified' && (
+          {currentUser && !hasCampusAccess(currentUser) && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber/30 bg-amber/10 px-4 py-2.5 text-xs md:px-6">
               <div className="flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
                 <span>
-                  Verification status: <strong className="uppercase">{currentUser.verificationStatus.replace('_', ' ')}</strong>.{' '}
-                  College-specific restricted records remain locked until verified.
+                  {currentUser.verificationStatus === 'verification_pending'
+                    ? 'Your requested campus role is awaiting moderator review.'
+                    : 'Set your college affiliation to enable student access. Students do not need proof.'}
                 </span>
               </div>
               <button
@@ -479,7 +484,7 @@ export const AppShell: React.FC = () => {
                 onClick={() => navigate('/profile')}
                 className="rounded-lg bg-navy px-3 py-1 font-semibold text-ivory hover:bg-navy-600 dark:bg-amber dark:text-navy-900"
               >
-                Complete Verification
+                Set Up Campus Access
               </button>
             </div>
           )}

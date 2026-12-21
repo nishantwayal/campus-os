@@ -8,6 +8,7 @@ import { AdministrationPage } from '@/modules/administration/AdministrationPage'
 import { ShareSpacePage } from '@/modules/sharespace/ShareSpacePage';
 import { HelpdeskPage } from '@/modules/helpdesk/HelpdeskPage';
 import { AuthPage } from '@/pages/AuthPage';
+import { hasCampusAccess } from '@/lib/utils';
 
 const Wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <CampusProvider>
@@ -107,6 +108,61 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
     // Still verification_pending and NOT granted faculty role!
     expect(ctxRef.current?.currentUser?.verificationStatus).toBe('verification_pending');
     expect(ctxRef.current?.currentUser?.roles).not.toContain('faculty');
+  });
+
+  it('lets students affiliate without proof while keeping other role requests pending', async () => {
+    const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
+    render(
+      <Wrapper>
+        <AuthHarness ctxRef={ctxRef} />
+      </Wrapper>,
+    );
+
+    await act(async () => {
+      await ctxRef.current!.registerAccount({
+        fullName: 'Affiliated Student',
+        email: 'affiliated.student@example.com',
+        password: 'password123',
+      });
+    });
+
+    await act(async () => {
+      ctxRef.current!.submitVerificationRequest({
+        collegeId: 'col_nmiet',
+        branchId: 'br_fe',
+        semesterId: 'sem_1',
+        divisionId: 'div_fe_a',
+        requestedRole: 'student',
+      });
+    });
+    expect(ctxRef.current?.currentUser?.verificationStatus).toBe('unverified');
+    expect(hasCampusAccess(ctxRef.current?.currentUser)).toBe(true);
+    expect(
+      ctxRef.current?.state.verificationRequests.some(
+        (request) => request.userId === ctxRef.current?.currentUser?.id,
+      ),
+    ).toBe(false);
+
+    await act(async () => {
+      ctxRef.current!.submitVerificationRequest({
+        collegeId: 'col_nmiet',
+        branchId: 'br_fe',
+        semesterId: 'sem_1',
+        divisionId: 'div_fe_a',
+        requestedRole: 'class_representative',
+        documentRef: 'CR-appointment.pdf',
+      });
+    });
+    expect(ctxRef.current?.currentUser?.verificationStatus).toBe('unverified');
+    expect(hasCampusAccess(ctxRef.current?.currentUser)).toBe(true);
+    expect(ctxRef.current?.currentUser?.roles).not.toContain('class_representative');
+    expect(ctxRef.current?.state.verificationRequests[0]?.status).toBe('verification_pending');
+    expect(
+      hasCampusAccess({
+        ...ctxRef.current!.currentUser!,
+        verificationStatus: 'suspended',
+      }),
+    ).toBe(false);
   });
 
   it('prevents students from posting faculty_posted assignments', async () => {

@@ -26,6 +26,7 @@ export const AuthPage: React.FC = () => {
     state,
     loginWithEmail,
     loginWithGoogle,
+    resendEmailConfirmation,
     sendPasswordReset,
     updatePassword,
     registerAccount,
@@ -39,6 +40,7 @@ export const AuthPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -65,6 +67,28 @@ export const AuthPage: React.FC = () => {
       if (!result.ok) setError(result.error ?? 'Google sign-in failed.');
     } catch {
       setError('Google sign-in could not be completed. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    if (!confirmationEmail) return;
+    setError(null);
+    setBusy(true);
+    try {
+      const result = await resendEmailConfirmation(confirmationEmail);
+      if (!result.ok) {
+        setError(result.error ?? 'Could not resend the confirmation email.');
+        return;
+      }
+      pushToast({
+        type: 'success',
+        title: 'Confirmation email sent',
+        description: `Check the inbox and spam folder for ${confirmationEmail}.`,
+      });
+    } catch {
+      setError('Could not resend the confirmation email. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -152,6 +176,11 @@ export const AuthPage: React.FC = () => {
           setError(res.error ?? 'Registration failed');
           return;
         }
+        if (res.requiresEmailConfirmation) {
+          setConfirmationEmail(parsed.data.email);
+          setMode('login');
+          return;
+        }
         navigate('/profile');
       }
     } catch {
@@ -188,7 +217,7 @@ export const AuthPage: React.FC = () => {
                 <Shield className="h-4 w-4" /> Verified Multi-College Isolation
               </div>
               <p className="mt-1 text-xs text-navy-400 dark:text-campusSlate-300">
-                Open account registration is separated from college affiliation, verification, and role approval.
+                Students can join their college without proof. Every other campus role requires verification and moderator approval.
               </p>
             </SurfaceCard>
             <SurfaceCard className="p-4">
@@ -252,6 +281,23 @@ export const AuthPage: React.FC = () => {
                   {tab === 'login' ? 'Sign In' : 'Create Account'}
                 </button>
               ))}
+            </div>
+          )}
+
+          {confirmationEmail && mode === 'login' && (
+            <div role="status" className="mb-5 rounded-xl border border-campusGreen/30 bg-campusGreen/10 px-3 py-3 text-xs">
+              <p className="font-semibold">Confirm your email to finish creating your account.</p>
+              <p className="mt-1">
+                We sent a link to <strong>{confirmationEmail}</strong>. Check your inbox and spam folder, then return here to sign in.
+              </p>
+              <button
+                type="button"
+                onClick={handleResendConfirmation}
+                disabled={busy}
+                className="mt-2 font-semibold underline underline-offset-2 disabled:opacity-60"
+              >
+                Resend confirmation email
+              </button>
             </div>
           )}
 
@@ -374,7 +420,7 @@ export const AuthPage: React.FC = () => {
                 {mode === 'login'
                   ? 'Sign In to Campus OS'
                   : mode === 'register'
-                    ? 'Register Account (Unverified)'
+                    ? 'Create Account'
                     : mode === 'forgot'
                       ? 'Send Reset Link'
                       : 'Update Password'}
@@ -394,7 +440,7 @@ export const AuthPage: React.FC = () => {
                 >
                   {mode === 'forgot' ? 'Back to Sign In' : 'Forgot password?'}
                 </button>
-                {mode === 'register' && <span>College verification follows registration</span>}
+                {mode === 'register' && <span>Students can join without proof</span>}
               </div>
             )}
           </form>

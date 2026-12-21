@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { Bookmark, Briefcase, CheckCircle2, ExternalLink, Plus } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatShortDate, hasAnyRole } from '@/lib/utils';
+import { formatShortDate, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import type { Opportunity } from '@/types/campus';
 
 export const InternshipsPage: React.FC = () => {
   const { currentUser, state, createOpportunity, toggleSaveOpportunity, pushToast } = useCampus();
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const canPublish = currentUser
     ? hasAnyRole(currentUser.roles, ['moderator', 'super_admin', 'faculty'])
     : false;

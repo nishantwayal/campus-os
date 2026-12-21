@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { LifeBuoy, Plus } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatRelativeTime, hasAnyRole, validateUploadFile } from '@/lib/utils';
+import { formatRelativeTime, hasAnyRole, hasCampusAccess, validateUploadFile } from '@/lib/utils';
 import type { HelpdeskTicket, TicketStatus } from '@/types/campus';
 
 const CATEGORIES: HelpdeskTicket['category'][] = [
@@ -18,7 +18,7 @@ const CATEGORIES: HelpdeskTicket['category'][] = [
 export const HelpdeskPage: React.FC = () => {
   const { currentUser, state, createHelpdeskTicket, updateHelpdeskTicketStatus, pushToast } = useCampus();
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const isStaff = currentUser ? hasAnyRole(currentUser.roles, ['moderator', 'super_admin']) : false;
 
   const [category, setCategory] = useState<HelpdeskTicket['category']>('Internet and Wi-Fi');

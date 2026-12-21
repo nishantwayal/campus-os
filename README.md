@@ -9,7 +9,7 @@ Initial launch institution: **NMIET (Nutan Maharashtra Institute of Engineering 
 ## Core Modules Implemented
 
 1. **Multi-College Auth, Onboarding & Verification**:
-   - Open account registration separated from college affiliation, identity verification (`unverified`, `verification_pending`, `verified`, `rejected`, `suspended`), and moderator/admin role authorization.
+   - Students choose their college affiliation and get student access without document verification. All non-student roles require proof and moderator/admin approval.
    - Database-backed RBAC across 10 roles: `student`, `senior`, `faculty`, `class_representative`, `club_coordinator`, `canteen_owner`, `canteen_employee`, `delivery_employee`, `moderator`, `super_admin`.
 2. **Home Dashboard**:
    - Personalized welcome, college & branch/division summary, 4 quick actions (`Find Notes`, `Order Food`, `Share Resource`, `Ask Community`), attendance snapshot, timetable preview, active Food Express order, deadlines, notes, events, and ShareSpace highlights.

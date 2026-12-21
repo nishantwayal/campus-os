@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatShortDate, hasAnyRole, validateUploadFile } from '@/lib/utils';
+import { formatShortDate, hasAnyRole, hasCampusAccess, validateUploadFile } from '@/lib/utils';
 import { summarizeOverallAttendance } from '@/services/attendanceService';
 import type { AcademicResourceType, AssignmentStatus } from '@/types/campus';
 
@@ -58,7 +58,7 @@ export const AcademicHubPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>(initialTab);
 
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const isFaculty = currentUser ? hasAnyRole(currentUser.roles, ['faculty', 'super_admin']) : false;
 
   // Hierarchy Filters
@@ -163,7 +163,7 @@ export const AcademicHubPage: React.FC = () => {
       <EmptyState
         icon={<BookOpen className="h-6 w-6 text-amber" />}
         title="Academic Hub Locked"
-        description="Complete college affiliation & identity verification in Profile to access branch subjects, attendance logs, assignments, and notes."
+        description="Choose your college, branch, semester and division in Profile to access subjects, attendance, assignments and notes. Student proof is not required."
       />
     );
   }

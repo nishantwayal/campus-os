@@ -2,12 +2,12 @@ import React from 'react';
 import { Award, CalendarDays, MapPin, Users } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatShortDate, hasAnyRole } from '@/lib/utils';
+import { formatShortDate, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 
 export const EventsClubsPage: React.FC = () => {
   const { currentUser, state, toggleEventRegistration, toggleClubMembership } = useCampus();
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
   const isCoordinator = currentUser
     ? hasAnyRole(currentUser.roles, ['club_coordinator', 'super_admin'])
     : false;
@@ -17,7 +17,7 @@ export const EventsClubsPage: React.FC = () => {
       <EmptyState
         icon={<CalendarDays className="h-6 w-6 text-amber" />}
         title="Events & Clubs Locked"
-        description="Verify your college membership to register for campus events and join technical or cultural clubs."
+        description="Choose your college affiliation to register for campus events and join technical or cultural clubs."
       />
     );
   }

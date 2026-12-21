@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatRelativeTime, formatRoleLabel, hasAnyRole } from '@/lib/utils';
+import { formatRelativeTime, formatRoleLabel, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import type { UserRole, VerificationStatus } from '@/types/campus';
 
 const ALL_ROLES: UserRole[] = [
@@ -162,14 +162,16 @@ export const AdministrationPage: React.FC = () => {
                     <span className="font-display text-sm font-bold">{u.fullName}</span>
                     <Badge
                       tone={
-                        u.verificationStatus === 'verified'
+                        hasCampusAccess(u)
                           ? 'green'
                           : u.verificationStatus === 'suspended' || u.verificationStatus === 'rejected'
                             ? 'red'
                             : 'amber'
                       }
                     >
-                      {u.verificationStatus}
+                      {hasCampusAccess(u) && u.verificationStatus !== 'verified'
+                        ? 'student access'
+                        : u.verificationStatus}
                     </Badge>
                   </div>
                   <div className="text-xs text-navy-400">

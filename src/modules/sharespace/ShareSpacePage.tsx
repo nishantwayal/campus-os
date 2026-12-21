@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
-import { formatCurrencyInr, validateUploadFile } from '@/lib/utils';
+import { formatCurrencyInr, hasCampusAccess, validateUploadFile } from '@/lib/utils';
 import type { ShareCategory, ShareListingMode } from '@/types/campus';
 
 const CATEGORIES: ShareCategory[] = [
@@ -41,7 +41,7 @@ export const ShareSpacePage: React.FC = () => {
   const navigate = useNavigate();
 
   const collegeId = currentUser?.collegeId;
-  const isVerified = currentUser?.verificationStatus === 'verified';
+  const isVerified = hasCampusAccess(currentUser);
 
   const [tab, setTab] = useState<'browse' | 'bookings' | 'create'>('browse');
   const [search, setSearch] = useState('');
