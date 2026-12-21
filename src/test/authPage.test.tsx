@@ -8,7 +8,7 @@ const { context } = vi.hoisted(() => ({
     isAuthReady: true,
     isPasswordRecovery: false,
     currentUser: null,
-    state: { users: [] },
+    state: { users: [], colleges: [], branches: [], semesters: [], divisions: [] },
     loginWithEmail: vi.fn(),
     loginWithGoogle: vi.fn(),
     resendEmailConfirmation: vi.fn(),
@@ -56,13 +56,14 @@ describe('AuthPage email registration', () => {
     });
     fireEvent.click(screen.getAllByRole('button', { name: 'Create Account' })[1]!);
 
-    expect(context.registerAccount).toHaveBeenCalledWith({
+    expect(context.registerAccount).toHaveBeenCalledWith(expect.objectContaining({
       fullName: 'Nishant Wayal',
       email: 'nishaantwayal@gmail.com',
       password: 'safe-password-123',
+      requestedRole: 'student',
       enrollmentNo: 'NMIET-FE-2026-041',
       batch: '1',
-    });
+    }));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Confirm your email to finish creating your account.',
     );

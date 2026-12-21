@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
+import { RoleDashboardPage } from '@/modules/dashboard/RoleDashboardPage';
 import { formatRelativeTime, formatRoleLabel, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import type { UserRole, VerificationStatus } from '@/types/campus';
 
@@ -44,13 +45,14 @@ export const AdministrationPage: React.FC = () => {
   const isSuperAdmin = currentUser ? hasAnyRole(currentUser.roles, ['super_admin']) : false;
   const isModerator = currentUser ? hasAnyRole(currentUser.roles, ['moderator', 'super_admin']) : false;
 
-  const [tab, setTab] = useState<'verifications' | 'users' | 'colleges' | 'moderation' | 'audit'>('verifications');
+  const [tab, setTab] = useState<'verifications' | 'users' | 'colleges' | 'moderation' | 'audit' | 'previews'>('verifications');
   const [colName, setColName] = useState('');
   const [colShort, setColShort] = useState('');
   const [colCity, setColCity] = useState('');
   const [colState, setColState] = useState('Maharashtra');
   const [colDomain, setColDomain] = useState('');
   const [selectedRoleMap, setSelectedRoleMap] = useState<Record<string, UserRole>>({});
+  const [previewRole, setPreviewRole] = useState<UserRole>('student');
 
   if (!isModerator) {
     return (
@@ -82,6 +84,7 @@ export const AdministrationPage: React.FC = () => {
             { id: 'verifications', label: `Verifications (${state.verificationRequests.filter((r) => r.status === 'verification_pending').length})` },
             { id: 'users', label: 'Users & Roles' },
             ...(isSuperAdmin ? [{ id: 'colleges', label: 'Colleges' }] : []),
+            ...(isSuperAdmin ? [{ id: 'previews', label: 'Workspace Previews' }] : []),
             { id: 'moderation', label: `Reports (${reportedPosts.length + reportedListings.length + reportedResources.length})` },
             { id: 'audit', label: 'Audit Logs' },
           ].map((t) => (
@@ -128,7 +131,7 @@ export const AdministrationPage: React.FC = () => {
                 {req.notes && <div>Notes: {req.notes}</div>}
               </div>
 
-              {req.status === 'verification_pending' && (
+              {req.status === 'verification_pending' && isSuperAdmin && (
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -145,6 +148,9 @@ export const AdministrationPage: React.FC = () => {
                     <X className="h-3.5 w-3.5" /> Reject
                   </button>
                 </div>
+              )}
+              {req.status === 'verification_pending' && !isSuperAdmin && (
+                <span className="text-xs text-amber-700 dark:text-amber-300">Awaiting Super Admin approval</span>
               )}
             </SurfaceCard>
           ))}
@@ -238,6 +244,28 @@ export const AdministrationPage: React.FC = () => {
               </div>
             </SurfaceCard>
           ))}
+        </div>
+      )}
+
+      {tab === 'previews' && isSuperAdmin && (
+        <div className="space-y-4">
+          <SurfaceCard className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold">Preview role workspaces</h2>
+              <p className="mt-1 text-xs text-navy-400 dark:text-campusSlate-300">
+                Read-only dashboard preview; this does not change your permissions or impersonate a user.
+              </p>
+            </div>
+            <select
+              aria-label="Choose workspace preview"
+              value={previewRole}
+              onChange={(e) => setPreviewRole(e.target.value as UserRole)}
+              className="rounded-xl border border-navy/15 bg-ivory px-3 py-2 text-sm dark:border-ivory/15 dark:bg-navy-900"
+            >
+              {ALL_ROLES.map((role) => <option key={role} value={role}>{formatRoleLabel(role)}</option>)}
+            </select>
+          </SurfaceCard>
+          <RoleDashboardPage roleOverride={previewRole} previewOnly />
         </div>
       )}
 

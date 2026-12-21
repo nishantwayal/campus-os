@@ -9,8 +9,8 @@ Initial launch institution: **NMIET (Nutan Maharashtra Institute of Engineering 
 ## Core Modules Implemented
 
 1. **Multi-College Auth, Onboarding & Verification**:
-   - Sign-in selects an approved role-specific workspace; selecting a role does not grant that role. Students provide a roll number and batch during registration.
-   - Students choose their college affiliation and get student access without document verification. All non-student roles require proof and moderator/admin approval.
+   - Applicants choose their position during registration. Students provide a roll number and batch; non-students submit a request and see an approval waiting screen without student access.
+   - Super Admins approve role requests and can preview each role's landing dashboard. Role approval grants access only after the account signs in again.
    - Database-backed RBAC across 11 roles: `student`, `senior`, `faculty`, `class_representative`, `club_coordinator`, `canteen_owner`, `canteen_employee`, `delivery_employee`, `moderator`, `principal`, `super_admin`.
 2. **Home Dashboard**:
    - Personalized welcome, college & branch/division summary, 4 quick actions (`Find Notes`, `Order Food`, `Share Resource`, `Ask Community`), attendance snapshot, timetable preview, active Food Express order, deadlines, notes, events, and ShareSpace highlights.
@@ -48,6 +48,7 @@ cp .env.example .env
 ```
 - **Without Supabase credentials**: Campus OS automatically runs in a clearly labelled **Demo Mode** backed by `localStorage` and local sample data, with instant switching across all demo personas (Student, Verified Senior, Faculty, Class Representative, Canteen Owner, Delivery Employee, Moderator, Super Admin, and an isolated second-college tenant `PIED`).
 - **With Supabase credentials**: Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env` and apply the migrations in `supabase/migrations/`.
+- Apply migrations `004_role_workspaces_and_timetable_batches.sql` and `005_signup_role_requests.sql` for role requests and Super Admin approval.
 
 ### 3. Run Development Server, Typecheck, Tests & Production Build
 ```bash

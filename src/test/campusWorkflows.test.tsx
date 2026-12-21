@@ -47,7 +47,7 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
     expect(ctxRef.current?.currentUser).toBeNull();
   });
 
-  it('only allows sign-in to a workspace already assigned to the account', async () => {
+  it('signs the user in without allowing them to select or self-grant a role', async () => {
     const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
     render(
       <Wrapper>
@@ -60,23 +60,11 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
       result = await ctxRef.current!.loginWithEmail(
         'aarav.kulkarni@nmiet.edu.in',
         'password',
-        'canteen_owner',
       );
     });
 
-    expect(result?.ok).toBe(false);
-    expect(result?.error).toMatch(/not approved/i);
-    expect(ctxRef.current?.currentUser?.roles).toEqual(['student']);
-
-    await act(async () => {
-      result = await ctxRef.current!.loginWithEmail(
-        'prof.patil@nmiet.edu.in',
-        'password',
-        'faculty',
-      );
-    });
     expect(result?.ok).toBe(true);
-    expect(ctxRef.current?.activeRole).toBe('faculty');
+    expect(ctxRef.current?.currentUser?.roles).toEqual(['student']);
   });
 
   it('offers email and Google sign-in without exposing unavailable phone sign-in', () => {
@@ -93,7 +81,8 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
     expect(screen.queryByLabelText(/Mobile Number/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
-    expect(screen.getByRole('button', { name: /Sign up with Google/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Which campus position/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign up with Google/i })).not.toBeInTheDocument();
   });
 
   it('blocks student from accessing Administration Portal', () => {
@@ -119,8 +108,13 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
         fullName: 'New Student',
         email: 'new.student@nmiet.edu.in',
         password: 'password123',
+        requestedRole: 'student',
         enrollmentNo: 'NMIET-FE-2026-041',
         batch: '1',
+        collegeSlug: 'nmiet',
+        branchCode: 'FE',
+        semesterNumber: 1,
+        divisionName: 'A',
       });
       regOk = regRes.ok;
     });
@@ -139,9 +133,39 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
       });
     });
 
-    // Still verification_pending and NOT granted faculty role!
-    expect(ctxRef.current?.currentUser?.verificationStatus).toBe('verification_pending');
+    // A student can request another role without losing their current student access.
+    expect(ctxRef.current?.currentUser?.verificationStatus).toBe('unverified');
     expect(ctxRef.current?.currentUser?.roles).not.toContain('faculty');
+  });
+
+  it('creates a non-student role request without granting student access', async () => {
+    const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
+    render(
+      <Wrapper>
+        <AuthHarness ctxRef={ctxRef} />
+      </Wrapper>,
+    );
+
+    await act(async () => {
+      await ctxRef.current!.registerAccount({
+        fullName: 'Canteen Applicant',
+        email: 'canteen.applicant@example.com',
+        password: 'password123',
+        requestedRole: 'canteen_owner',
+        enrollmentNo: 'N/A',
+        batch: '1',
+        collegeSlug: 'nmiet',
+        branchCode: 'FE',
+        semesterNumber: 1,
+        divisionName: 'A',
+        roleProofRef: 'Canteen operator license',
+      });
+    });
+
+    expect(ctxRef.current?.currentUser?.requestedRole).toBe('canteen_owner');
+    expect(ctxRef.current?.currentUser?.roles).toEqual([]);
+    expect(ctxRef.current?.currentUser?.verificationStatus).toBe('verification_pending');
+    expect(ctxRef.current?.state.verificationRequests[0]?.requestedRole).toBe('canteen_owner');
   });
 
   it('lets students affiliate without proof while keeping other role requests pending', async () => {
@@ -157,8 +181,13 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
         fullName: 'Affiliated Student',
         email: 'affiliated.student@example.com',
         password: 'password123',
+        requestedRole: 'student',
         enrollmentNo: 'NMIET-FE-2026-042',
         batch: '2',
+        collegeSlug: 'nmiet',
+        branchCode: 'FE',
+        semesterNumber: 1,
+        divisionName: 'A',
       });
     });
 

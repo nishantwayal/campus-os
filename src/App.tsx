@@ -5,6 +5,7 @@ import { CampusProvider, useCampus } from '@/app/CampusContext';
 import { SkeletonBlock } from '@/components/ui/MotionPrimitives';
 import { AppShell } from '@/layouts/AppShell';
 import { AuthPage } from '@/pages/AuthPage';
+import { PendingRolePage } from '@/pages/PendingRolePage';
 
 // Lazy-load modules for fast initial load on ordinary student devices & slower connections
 const HomeDashboardPage = lazy(() =>
@@ -75,6 +76,9 @@ const ProtectedShell: React.FC = () => {
   }
   if (!currentUser) {
     return <Navigate to="/auth" replace />;
+  }
+  if (currentUser.roles.length === 0) {
+    return <PendingRolePage />;
   }
   return <AppShell />;
 };
