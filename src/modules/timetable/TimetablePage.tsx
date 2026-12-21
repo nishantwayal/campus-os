@@ -20,6 +20,7 @@ const IMPORT_TEMPLATE_JSON = JSON.stringify(
       facultyName: 'Faculty Name',
       classroom: '201',
       sessionType: 'Lecture',
+      batch: '1',
     },
   ],
   null,
@@ -33,6 +34,9 @@ export const TimetablePage: React.FC = () => {
   const canVerifyOfficial = currentUser
     ? hasAnyRole(currentUser.roles, ['faculty', 'class_representative', 'super_admin'])
     : false;
+  const canChooseOtherDivision = currentUser
+    ? hasAnyRole(currentUser.roles, ['faculty', 'class_representative', 'super_admin'])
+    : false;
 
   const divisions = useMemo(
     () => state.divisions.filter((d) => d.collegeId === collegeId),
@@ -40,6 +44,9 @@ export const TimetablePage: React.FC = () => {
   );
   const [divisionId, setDivisionId] = useState(currentUser?.divisionId ?? divisions[0]?.id ?? '');
   const [viewMode, setViewMode] = useState<'weekly' | 'daily'>('weekly');
+  const [selectedBatch, setSelectedBatch] = useState<'all' | '1' | '2' | '3'>(
+    currentUser?.batch ?? 'all',
+  );
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('Mon');
   const [importText, setImportText] = useState(IMPORT_TEMPLATE_JSON);
   const [showImporter, setShowImporter] = useState(false);
@@ -72,7 +79,10 @@ export const TimetablePage: React.FC = () => {
   }
 
   const divisionEntries = state.timetableEntries.filter(
-    (t) => t.collegeId === collegeId && t.divisionId === divisionId,
+    (t) =>
+      t.collegeId === collegeId &&
+      t.divisionId === divisionId &&
+      (selectedBatch === 'all' || !t.batch || t.batch === selectedBatch),
   );
   const activeDivision = divisions.find((d) => d.id === divisionId);
   const divMeta = NMIET_DIVISION_META[divisionId];
@@ -81,6 +91,7 @@ export const TimetablePage: React.FC = () => {
     try {
       const parsed = JSON.parse(importText) as Array<{
         day: DayOfWeek;
+        batch?: '1' | '2' | '3';
         startTime: string;
         endTime: string;
         subjectCode: string;
@@ -93,9 +104,14 @@ export const TimetablePage: React.FC = () => {
         pushToast({ type: 'error', title: 'Invalid timetable JSON', description: 'Provide a non-empty array.' });
         return;
       }
+      if (parsed.some((row) => row.batch !== undefined && !['1', '2', '3'].includes(row.batch))) {
+        pushToast({ type: 'error', title: 'Invalid timetable batch', description: 'Batch must be 1, 2, or 3.' });
+        return;
+      }
       importTimetableEntries(
         parsed.map((row) => ({
           divisionId,
+          batch: row.batch,
           day: row.day,
           startTime: row.startTime,
           endTime: row.endTime,
@@ -129,6 +145,7 @@ export const TimetablePage: React.FC = () => {
           <select
             value={divisionId}
             onChange={(e) => setDivisionId(e.target.value)}
+            disabled={!canChooseOtherDivision && Boolean(currentUser?.divisionId)}
             className="rounded-xl border border-navy/15 bg-ivory-50 px-3 py-2 text-xs font-semibold dark:border-ivory/15 dark:bg-navy-800"
           >
             {divisions.map((d) => (
@@ -136,6 +153,17 @@ export const TimetablePage: React.FC = () => {
                 FE Division {d.name}
               </option>
             ))}
+          </select>
+          <select
+            aria-label="Filter timetable by batch"
+            value={selectedBatch}
+            onChange={(e) => setSelectedBatch(e.target.value as typeof selectedBatch)}
+            className="rounded-xl border border-navy/15 bg-ivory-50 px-3 py-2 text-xs font-semibold dark:border-ivory/15 dark:bg-navy-800"
+          >
+            <option value="all">All batches</option>
+            <option value="1">Batch 1</option>
+            <option value="2">Batch 2</option>
+            <option value="3">Batch 3</option>
           </select>
           {divMeta && (
             <button
@@ -211,7 +239,7 @@ export const TimetablePage: React.FC = () => {
         <SurfaceCard className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-sm font-bold">
-              Import Additional Rows for Division {activeDivision?.name}
+              Import Rows for Section {activeDivision?.name} {selectedBatch !== 'all' && `• Batch ${selectedBatch}`}
             </h2>
             <Badge tone={canVerifyOfficial ? 'green' : 'amber'}>
               {canVerifyOfficial ? 'Authorized to Verify Official' : 'Imports as Personal Draft'}
@@ -283,7 +311,7 @@ export const TimetablePage: React.FC = () => {
         <EmptyState
           icon={<CalendarDays className="h-6 w-6 text-amber" />}
           title={`No timetable rows for Division ${activeDivision?.name ?? ''}`}
-          description="Use the 'Import JSON' button above to digitize this division's timetable."
+          description="Choose a different batch or import timetable rows for this section and batch."
         />
       ) : (
         <div className={`grid gap-4 ${viewMode === 'weekly' ? 'md:grid-cols-2 lg:grid-cols-5' : 'grid-cols-1'}`}>

@@ -47,6 +47,38 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
     expect(ctxRef.current?.currentUser).toBeNull();
   });
 
+  it('only allows sign-in to a workspace already assigned to the account', async () => {
+    const ctxRef: React.MutableRefObject<ReturnType<typeof useCampus> | null> = { current: null };
+    render(
+      <Wrapper>
+        <AuthHarness ctxRef={ctxRef} />
+      </Wrapper>,
+    );
+
+    let result: { ok: boolean; error?: string } | undefined;
+    await act(async () => {
+      result = await ctxRef.current!.loginWithEmail(
+        'aarav.kulkarni@nmiet.edu.in',
+        'password',
+        'canteen_owner',
+      );
+    });
+
+    expect(result?.ok).toBe(false);
+    expect(result?.error).toMatch(/not approved/i);
+    expect(ctxRef.current?.currentUser?.roles).toEqual(['student']);
+
+    await act(async () => {
+      result = await ctxRef.current!.loginWithEmail(
+        'prof.patil@nmiet.edu.in',
+        'password',
+        'faculty',
+      );
+    });
+    expect(result?.ok).toBe(true);
+    expect(ctxRef.current?.activeRole).toBe('faculty');
+  });
+
   it('offers email and Google sign-in without exposing unavailable phone sign-in', () => {
     render(
       <Wrapper>
@@ -87,6 +119,8 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
         fullName: 'New Student',
         email: 'new.student@nmiet.edu.in',
         password: 'password123',
+        enrollmentNo: 'NMIET-FE-2026-041',
+        batch: '1',
       });
       regOk = regRes.ok;
     });
@@ -123,6 +157,8 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
         fullName: 'Affiliated Student',
         email: 'affiliated.student@example.com',
         password: 'password123',
+        enrollmentNo: 'NMIET-FE-2026-042',
+        batch: '2',
       });
     });
 

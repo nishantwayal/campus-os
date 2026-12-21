@@ -12,6 +12,7 @@ insert into public.roles (key, label, requires_approval) values
   ('canteen_employee', 'Canteen Employee', true),
   ('delivery_employee', 'Delivery Employee', true),
   ('moderator', 'Moderator', true),
+  ('principal', 'Principal', true),
   ('super_admin', 'Super Admin', true)
 on conflict (key) do nothing;
 

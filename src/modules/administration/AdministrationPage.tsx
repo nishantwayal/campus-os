@@ -25,6 +25,7 @@ const ALL_ROLES: UserRole[] = [
   'canteen_employee',
   'delivery_employee',
   'moderator',
+  'principal',
   'super_admin',
 ];
 

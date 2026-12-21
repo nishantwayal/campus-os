@@ -17,6 +17,7 @@ export function formatRoleLabel(role: UserRole): string {
     canteen_employee: 'Canteen Staff',
     delivery_employee: 'Delivery Staff',
     moderator: 'Moderator',
+    principal: 'Principal',
     super_admin: 'Super Admin',
   };
   return labels[role];

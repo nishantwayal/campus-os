@@ -123,6 +123,7 @@ interface CampusStoreState {
 
 const STORAGE_KEY = 'campus_os_state_v1';
 const AUTH_USER_KEY = 'campus_os_active_user_v1';
+const ACTIVE_ROLE_KEY = 'campus_os_active_role_v1';
 const THEME_KEY = 'campus_os_theme_v1';
 const USER_ROLE_KEYS: UserRole[] = [
   'student',
@@ -134,6 +135,7 @@ const USER_ROLE_KEYS: UserRole[] = [
   'canteen_employee',
   'delivery_employee',
   'moderator',
+  'principal',
   'super_admin',
 ];
 
@@ -200,6 +202,8 @@ interface CampusContextValue {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   currentUser: UserProfile | null;
+  activeRole: UserRole;
+  selectActiveRole: (role: UserRole) => boolean;
   activeCollege: College | null;
   state: CampusStoreState;
   toasts: ToastMessage[];
@@ -207,12 +211,18 @@ interface CampusContextValue {
   dismissToast: (id: string) => void;
 
   // Auth & Onboarding
-  loginWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  loginWithEmail: (email: string, password: string, role: UserRole) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: (role: UserRole) => Promise<{ ok: boolean; error?: string }>;
   resendEmailConfirmation: (email: string) => Promise<{ ok: boolean; error?: string }>;
   sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
   updatePassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
-  registerAccount: (input: { fullName: string; email: string; password: string }) => Promise<{
+  registerAccount: (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    enrollmentNo: string;
+    batch: '1' | '2' | '3';
+  }) => Promise<{
     ok: boolean;
     error?: string;
     requiresEmailConfirmation?: boolean;
@@ -305,6 +315,10 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (isSupabaseConfigured) return null;
     return localStorage.getItem(AUTH_USER_KEY);
   });
+  const [activeRole, setActiveRole] = useState<UserRole>(() => {
+    const savedRole = localStorage.getItem(ACTIVE_ROLE_KEY);
+    return isUserRoleKey(savedRole) ? savedRole : 'student';
+  });
   const [isAuthReady, setIsAuthReady] = useState(!isSupabaseConfigured);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -361,6 +375,27 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return state.users.find((u) => u.id === currentUserId) ?? null;
   }, [currentUserId, state.users]);
 
+  useEffect(() => {
+    if (!currentUser) return;
+    const savedRole = localStorage.getItem(ACTIVE_ROLE_KEY);
+    const role = isUserRoleKey(savedRole) && currentUser.roles.includes(savedRole)
+      ? savedRole
+      : currentUser.roles.includes('student')
+        ? 'student'
+        : currentUser.roles[0];
+    if (role) {
+      setActiveRole(role);
+      localStorage.setItem(ACTIVE_ROLE_KEY, role);
+    }
+  }, [currentUser]);
+
+  const selectActiveRole = useCallback((role: UserRole): boolean => {
+    if (!currentUser?.roles.includes(role)) return false;
+    setActiveRole(role);
+    localStorage.setItem(ACTIVE_ROLE_KEY, role);
+    return true;
+  }, [currentUser]);
+
   const activeCollege = useMemo(() => {
     if (!currentUser?.collegeId) return null;
     return state.colleges.find((c) => c.id === currentUser.collegeId) ?? null;
@@ -405,14 +440,14 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Live-mode profiles are keyed by the Supabase user id and never adopt a seeded demo persona,
   // which could carry privileged roles.
-  const syncSupabaseUser = useCallback(async (user: SupabaseUser | null) => {
+  const syncSupabaseUser = useCallback(async (user: SupabaseUser | null): Promise<UserRole[]> => {
     if (!user) {
       setCurrentUserId(null);
-      return;
+      return [];
     }
     if (!supabase) {
       setCurrentUserId(null);
-      return;
+      return [];
     }
 
     const { data: roleRows, error: roleError } = await supabase
@@ -420,7 +455,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       .select('role_key')
       .eq('user_id', user.id);
     const { data: authData, error: authError } = await supabase.auth.getUser();
-    if (authError || authData.user?.id !== user.id) return;
+    if (authError || authData.user?.id !== user.id) return [];
 
     const roles = roleError
       ? ['student' as UserRole]
@@ -439,6 +474,12 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       branchId: savedStudentAffiliation ? savedProfile.branchId : null,
       semesterId: savedStudentAffiliation ? savedProfile.semesterId : null,
       divisionId: savedStudentAffiliation ? savedProfile.divisionId : null,
+      enrollmentNo: typeof user.user_metadata?.enrollment_no === 'string'
+        ? user.user_metadata.enrollment_no
+        : undefined,
+      batch: ['1', '2', '3'].includes(user.user_metadata?.batch)
+        ? user.user_metadata.batch as '1' | '2' | '3'
+        : undefined,
       verificationStatus: 'unverified',
       roles,
       createdAt: user.created_at || new Date().toISOString(),
@@ -449,6 +490,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       users: [profile, ...prev.users.filter((existing) => existing.id !== user.id)],
     }));
     setCurrentUserId(user.id);
+    return roles;
   }, []);
 
   useEffect(() => {
@@ -476,7 +518,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // --- Auth & Onboarding ---
   const loginWithEmail = useCallback(
-    async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
+    async (email: string, password: string, role: UserRole): Promise<{ ok: boolean; error?: string }> => {
       if (supabase) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) {
@@ -491,7 +533,14 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           return { ok: false, error: error.message };
         }
-        await syncSupabaseUser(data.user);
+        const roles = await syncSupabaseUser(data.user);
+        if (!roles.includes(role)) {
+          setCurrentUserId(null);
+          await supabase.auth.signOut();
+          return { ok: false, error: `This account is not approved for the ${role.replace(/_/g, ' ')} workspace.` };
+        }
+        setActiveRole(role);
+        localStorage.setItem(ACTIVE_ROLE_KEY, role);
         return { ok: true };
       }
 
@@ -503,18 +552,24 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (password.length < 4) {
         return { ok: false, error: 'Password must be at least 4 characters.' };
       }
+      if (!matched.roles.includes(role)) {
+        return { ok: false, error: `This account is not approved for the ${role.replace(/_/g, ' ')} workspace.` };
+      }
       setCurrentUserId(matched.id);
+      setActiveRole(role);
+      localStorage.setItem(ACTIVE_ROLE_KEY, role);
       pushToast({ type: 'success', title: `Signed in as ${matched.fullName}` });
       return { ok: true };
     },
     [pushToast, state.users, syncSupabaseUser],
   );
 
-  const loginWithGoogle = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+  const loginWithGoogle = useCallback(async (role: UserRole): Promise<{ ok: boolean; error?: string }> => {
     if (!supabase) {
       return { ok: false, error: 'Google sign-in requires a connected Supabase project.' };
     }
 
+    localStorage.setItem(ACTIVE_ROLE_KEY, role);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -565,7 +620,13 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const registerAccount = useCallback(
-    async (input: { fullName: string; email: string; password: string }): Promise<{
+    async (input: {
+      fullName: string;
+      email: string;
+      password: string;
+      enrollmentNo: string;
+      batch: '1' | '2' | '3';
+    }): Promise<{
       ok: boolean;
       error?: string;
       requiresEmailConfirmation?: boolean;
@@ -576,7 +637,11 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           email: normalizedEmail,
           password: input.password,
           options: {
-            data: { full_name: input.fullName.trim() },
+            data: {
+              full_name: input.fullName.trim(),
+              enrollment_no: input.enrollmentNo.trim(),
+              batch: input.batch,
+            },
             emailRedirectTo: supabaseAuthRedirectUrl || `${window.location.origin}/auth`,
           },
         });
@@ -603,6 +668,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         id: generateId('usr'),
         email: normalizedEmail,
         fullName: input.fullName.trim(),
+        enrollmentNo: input.enrollmentNo.trim(),
+        batch: input.batch,
         collegeId: null,
         branchId: null,
         semesterId: null,
@@ -628,6 +695,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       await supabase.auth.signOut();
     }
     setCurrentUserId(null);
+    localStorage.removeItem(ACTIVE_ROLE_KEY);
+    setActiveRole('student');
     pushToast({ type: 'info', title: 'Signed out' });
   }, [pushToast]);
 
@@ -637,6 +706,11 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const target = state.users.find((u) => u.id === userId);
       if (!target) return;
       setCurrentUserId(target.id);
+      const role = target.roles.includes('student') ? 'student' : target.roles[0];
+      if (role) {
+        setActiveRole(role);
+        localStorage.setItem(ACTIVE_ROLE_KEY, role);
+      }
       pushToast({
         type: 'info',
         title: `Switched demo persona: ${target.fullName}`,
@@ -1739,6 +1813,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     theme,
     toggleTheme,
     currentUser,
+    activeRole,
+    selectActiveRole,
     activeCollege,
     state,
     toasts,

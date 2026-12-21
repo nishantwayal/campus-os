@@ -8,6 +8,7 @@ export type UserRole =
   | 'canteen_employee'
   | 'delivery_employee'
   | 'moderator'
+  | 'principal'
   | 'super_admin';
 
 export type VerificationStatus =
@@ -74,6 +75,7 @@ export interface UserProfile {
   semesterId: string | null;
   divisionId: string | null;
   enrollmentNo?: string;
+  batch?: '1' | '2' | '3';
   verificationStatus: VerificationStatus;
   roles: UserRole[];
   bio?: string;
@@ -128,6 +130,7 @@ export interface TimetableEntry {
   id: string;
   collegeId: string;
   divisionId: string;
+  batch?: '1' | '2' | '3';
   day: DayOfWeek;
   startTime: string; // HH:mm
   endTime: string;

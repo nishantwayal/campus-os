@@ -11,6 +11,7 @@ const REQUESTABLE_ROLES: UserRole[] = [
   'class_representative',
   'club_coordinator',
   'faculty',
+  'principal',
   'canteen_owner',
   'delivery_employee',
 ];
