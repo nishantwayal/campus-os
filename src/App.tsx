@@ -10,6 +10,9 @@ import { AuthPage } from '@/pages/AuthPage';
 const HomeDashboardPage = lazy(() =>
   import('@/modules/dashboard/HomeDashboardPage').then((m) => ({ default: m.HomeDashboardPage })),
 );
+const RoleDashboardPage = lazy(() =>
+  import('@/modules/dashboard/RoleDashboardPage').then((m) => ({ default: m.RoleDashboardPage })),
+);
 const AcademicHubPage = lazy(() =>
   import('@/modules/academics/AcademicHubPage').then((m) => ({ default: m.AcademicHubPage })),
 );
@@ -76,6 +79,11 @@ const ProtectedShell: React.FC = () => {
   return <AppShell />;
 };
 
+const WorkspaceHome: React.FC = () => {
+  const { activeRole } = useCampus();
+  return activeRole === 'student' ? <HomeDashboardPage /> : <RoleDashboardPage />;
+};
+
 export const App: React.FC = () => {
   return (
     <QueryClientProvider client={queryClient}>
@@ -85,7 +93,7 @@ export const App: React.FC = () => {
             <Routes>
               <Route path="/auth" element={<AuthPage />} />
               <Route element={<ProtectedShell />}>
-                <Route path="/" element={<HomeDashboardPage />} />
+                <Route path="/" element={<WorkspaceHome />} />
                 <Route path="/academics" element={<AcademicHubPage />} />
                 <Route path="/sharespace" element={<ShareSpacePage />} />
                 <Route path="/community" element={<CommunityPage />} />

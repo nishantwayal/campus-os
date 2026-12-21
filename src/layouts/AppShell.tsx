@@ -51,6 +51,8 @@ export const AppShell: React.FC = () => {
     theme,
     toggleTheme,
     currentUser,
+    activeRole,
+    selectActiveRole,
     activeCollege,
     state,
     toasts,
@@ -71,8 +73,24 @@ export const AppShell: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const canSeeAdmin = currentUser
-    ? hasAnyRole(currentUser.roles, ['super_admin', 'moderator'])
+    ? hasAnyRole(currentUser.roles, ['super_admin', 'moderator']) &&
+      hasAnyRole([activeRole], ['super_admin', 'moderator'])
     : false;
+  const roleRoutes: Record<string, string[]> = {
+    senior: ['/', '/senior-connect', '/community', '/events', '/internships', '/helpdesk', '/profile'],
+    faculty: ['/', '/academics', '/timetable', '/events', '/helpdesk', '/profile'],
+    class_representative: ['/', '/academics', '/timetable', '/community', '/helpdesk', '/profile'],
+    club_coordinator: ['/', '/events', '/community', '/helpdesk', '/profile'],
+    canteen_owner: ['/', '/food-express', '/helpdesk', '/profile'],
+    canteen_employee: ['/', '/food-express', '/helpdesk', '/profile'],
+    delivery_employee: ['/', '/food-express', '/helpdesk', '/profile'],
+    principal: ['/', '/academics', '/timetable', '/events', '/helpdesk', '/profile'],
+    moderator: ['/', '/community', '/helpdesk', '/profile'],
+    super_admin: ['/', '/academics', '/helpdesk', '/profile'],
+  };
+  const visibleNavItems = activeRole === 'student'
+    ? NAV_ITEMS
+    : NAV_ITEMS.filter((item) => roleRoutes[activeRole]?.includes(item.to));
 
   const userNotifications = useMemo(() => {
     if (!currentUser) return [];
@@ -145,7 +163,7 @@ export const AppShell: React.FC = () => {
           </div>
 
           <nav className="flex-1 space-y-1 overflow-y-auto pr-1" aria-label="Primary Navigation">
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -410,6 +428,32 @@ export const AppShell: React.FC = () => {
                       </div>
                     )}
 
+                    {currentUser && currentUser.roles.length > 1 && (
+                      <div className="mt-2.5 border-b border-navy/10 pb-2.5 dark:border-ivory/10">
+                        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-navy-400">
+                          Switch workspace
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {currentUser.roles.map((role) => (
+                            <button
+                              key={role}
+                              type="button"
+                              onClick={() => {
+                                if (selectActiveRole(role)) navigate('/');
+                                setProfileOpen(false);
+                              }}
+                              className={cn(
+                                'rounded-lg px-2 py-1 text-[11px] font-medium hover:bg-navy/5 dark:hover:bg-ivory/5',
+                                activeRole === role && 'bg-amber/15 font-bold',
+                              )}
+                            >
+                              {formatRoleLabel(role)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {isDemoMode && (
                       <div className="mt-2.5 border-b border-navy/10 pb-2.5 dark:border-ivory/10">
                         <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-navy-400">
@@ -493,7 +537,7 @@ export const AppShell: React.FC = () => {
           {mobileMenuOpen && (
             <div className="border-b border-navy/10 bg-ivory-50 p-3 dark:border-ivory/10 dark:bg-navy-900 lg:hidden">
               <div className="grid grid-cols-2 gap-1.5">
-                {NAV_ITEMS.map((item) => (
+                {visibleNavItems.map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}

@@ -9,8 +9,9 @@ Initial launch institution: **NMIET (Nutan Maharashtra Institute of Engineering 
 ## Core Modules Implemented
 
 1. **Multi-College Auth, Onboarding & Verification**:
+   - Sign-in selects an approved role-specific workspace; selecting a role does not grant that role. Students provide a roll number and batch during registration.
    - Students choose their college affiliation and get student access without document verification. All non-student roles require proof and moderator/admin approval.
-   - Database-backed RBAC across 10 roles: `student`, `senior`, `faculty`, `class_representative`, `club_coordinator`, `canteen_owner`, `canteen_employee`, `delivery_employee`, `moderator`, `super_admin`.
+   - Database-backed RBAC across 11 roles: `student`, `senior`, `faculty`, `class_representative`, `club_coordinator`, `canteen_owner`, `canteen_employee`, `delivery_employee`, `moderator`, `principal`, `super_admin`.
 2. **Home Dashboard**:
    - Personalized welcome, college & branch/division summary, 4 quick actions (`Find Notes`, `Order Food`, `Share Resource`, `Ask Community`), attendance snapshot, timetable preview, active Food Express order, deadlines, notes, events, and ShareSpace highlights.
 3. **Academic Hub (`College → Branch → Semester → Division → Subject`)**:
@@ -18,7 +19,7 @@ Initial launch institution: **NMIET (Nutan Maharashtra Institute of Engineering 
    - **Assignments**: Clearly distinguishes `Faculty Posted` vs `Student Shared` work; students cannot impersonate faculty or create official deadlines; submission upload + faculty review (`reviewed` / `returned` + feedback).
    - **Notes & Resource Library**: PDF notes, handwritten notes, PYQs, sample papers, solved assignments, practical files, lab manuals, and study guides with filters, search, preview modal, helpful votes, reporting, and missing-resource requests.
 4. **Attendance & Timetable**:
-   - Supports NMIET First-Year Divisions **A–P** without fabricating unverified timings or faculty names.
+   - Supports NMIET First-Year Divisions **A–P** and timetable filtering by section and batches **1–3**, without fabricating unverified timings or faculty names.
    - Includes an import-ready JSON Timetable Digitizer so verified faculty/CRs/admins can import official timetables.
 5. **ShareSpace**:
    - Peer resource marketplace (`Books`, `Engineering calculators`, `Tools`, `Lab equipment`, `Project components`, `Electronics`, `Stationery`, `Sports equipment`, `Other useful resources`) supporting free sharing, borrowing, paid renting, selling, and wanted listings, booking requests, pickup/return tracking, offline payment status tracking, and owner chat.

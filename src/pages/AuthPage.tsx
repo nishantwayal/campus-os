@@ -5,17 +5,35 @@ import { ArrowRight, Chrome, KeyRound, Mail, Shield, Sparkles, UserCheck } from 
 import { useCampus } from '@/app/CampusContext';
 import { Badge, Campus3DEmblem, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { formatRoleLabel } from '@/lib/utils';
+import type { UserRole } from '@/types/campus';
 
 const loginSchema = z.object({
   email: z.string().email('Enter a valid email address'),
   password: z.string().min(4, 'Password must be at least 4 characters'),
+  role: z.string().min(1, 'Choose your campus role.'),
 });
 
 const registerSchema = z.object({
   fullName: z.string().min(2, 'Enter your full name'),
   email: z.string().email('Enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
+  enrollmentNo: z.string().trim().min(2, 'Enter your student roll number.').max(32, 'Roll number is too long.'),
+  batch: z.enum(['1', '2', '3']),
 });
+
+const LOGIN_ROLES: UserRole[] = [
+  'student',
+  'senior',
+  'faculty',
+  'class_representative',
+  'club_coordinator',
+  'canteen_owner',
+  'canteen_employee',
+  'delivery_employee',
+  'principal',
+  'moderator',
+  'super_admin',
+];
 
 export const AuthPage: React.FC = () => {
   const {
@@ -37,8 +55,11 @@ export const AuthPage: React.FC = () => {
 
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
   const [fullName, setFullName] = useState('');
+  const [enrollmentNo, setEnrollmentNo] = useState('');
+  const [studentBatch, setStudentBatch] = useState<'1' | '2' | '3'>('1');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [selectedRole, setSelectedRole] = useState<UserRole>('student');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +84,7 @@ export const AuthPage: React.FC = () => {
     setError(null);
     setBusy(true);
     try {
-      const result = await loginWithGoogle();
+      const result = await loginWithGoogle(selectedRole);
       if (!result.ok) setError(result.error ?? 'Google sign-in failed.');
     } catch {
       setError('Google sign-in could not be completed. Check your connection and try again.');
@@ -136,12 +157,12 @@ export const AuthPage: React.FC = () => {
     setBusy(true);
     try {
       if (mode === 'login') {
-        const parsed = loginSchema.safeParse({ email, password });
+        const parsed = loginSchema.safeParse({ email, password, role: selectedRole });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? 'Invalid credentials');
           return;
         }
-        const res = await loginWithEmail(parsed.data.email, parsed.data.password);
+        const res = await loginWithEmail(parsed.data.email, parsed.data.password, selectedRole);
         if (!res.ok) {
           setError(res.error ?? 'Sign in failed');
           return;
@@ -166,7 +187,13 @@ export const AuthPage: React.FC = () => {
         setMode('login');
         navigate('/', { replace: true });
       } else {
-        const parsed = registerSchema.safeParse({ fullName, email, password });
+        const parsed = registerSchema.safeParse({
+          fullName,
+          email,
+          password,
+          enrollmentNo,
+          batch: studentBatch,
+        });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? 'Invalid registration details');
           return;
@@ -338,6 +365,38 @@ export const AuthPage: React.FC = () => {
               </div>
             )}
 
+            {mode === 'register' && (
+              <div>
+                <label htmlFor="studentBatch" className="mb-1 block text-xs font-semibold">Student Batch</label>
+                <select
+                  id="studentBatch"
+                  value={studentBatch}
+                  onChange={(e) => setStudentBatch(e.target.value as typeof studentBatch)}
+                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                >
+                  <option value="1">Batch 1</option>
+                  <option value="2">Batch 2</option>
+                  <option value="3">Batch 3</option>
+                </select>
+              </div>
+            )}
+
+            {mode === 'register' && (
+              <div>
+                <label htmlFor="enrollmentNo" className="mb-1 block text-xs font-semibold">Student Roll Number</label>
+                <input
+                  id="enrollmentNo"
+                  type="text"
+                  value={enrollmentNo}
+                  onChange={(e) => setEnrollmentNo(e.target.value)}
+                  placeholder="e.g. NMIET-FE-2026-041"
+                  autoComplete="off"
+                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                  required
+                />
+              </div>
+            )}
+
             {(mode === 'register' || mode === 'forgot' || mode === 'login') && (
               <div>
                 <label htmlFor="email" className="mb-1 block text-xs font-semibold">Email Address</label>
@@ -354,6 +413,25 @@ export const AuthPage: React.FC = () => {
                     required
                   />
                 </div>
+              </div>
+            )}
+
+            {mode === 'login' && (
+              <div>
+                <label htmlFor="loginRole" className="mb-1 block text-xs font-semibold">Sign in to your workspace as</label>
+                <select
+                  id="loginRole"
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value as UserRole)}
+                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                >
+                  {LOGIN_ROLES.map((role) => (
+                    <option key={role} value={role}>{formatRoleLabel(role)}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-navy-400 dark:text-campusSlate-300">
+                  Only roles already approved for this account can sign in to that workspace.
+                </p>
               </div>
             )}
 

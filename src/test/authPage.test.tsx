@@ -45,6 +45,9 @@ describe('AuthPage email registration', () => {
     fireEvent.change(screen.getByRole('textbox', { name: /Full Name/i }), {
       target: { value: 'Nishant Wayal' },
     });
+    fireEvent.change(screen.getByRole('textbox', { name: /Student Roll Number/i }), {
+      target: { value: 'NMIET-FE-2026-041' },
+    });
     fireEvent.change(screen.getByRole('textbox', { name: /Email Address/i }), {
       target: { value: 'nishaantwayal@gmail.com' },
     });
@@ -53,6 +56,13 @@ describe('AuthPage email registration', () => {
     });
     fireEvent.click(screen.getAllByRole('button', { name: 'Create Account' })[1]!);
 
+    expect(context.registerAccount).toHaveBeenCalledWith({
+      fullName: 'Nishant Wayal',
+      email: 'nishaantwayal@gmail.com',
+      password: 'safe-password-123',
+      enrollmentNo: 'NMIET-FE-2026-041',
+      batch: '1',
+    });
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Confirm your email to finish creating your account.',
     );
