@@ -75,6 +75,7 @@ export interface UserProfile {
   semesterId: string | null;
   divisionId: string | null;
   enrollmentNo?: string;
+  academicYear?: number;
   batch?: '1' | '2' | '3';
   requestedRole?: UserRole;
   verificationStatus: VerificationStatus;

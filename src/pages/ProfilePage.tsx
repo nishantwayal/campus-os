@@ -68,6 +68,7 @@ export const ProfilePage: React.FC = () => {
               <span className="text-navy-400">Section / Batch</span>
               <span className="font-semibold">
                 {currentUser.divisionId ? state.divisions.find((d) => d.id === currentUser.divisionId)?.name ?? 'Assigned' : 'Not assigned'}
+                {currentUser.academicYear ? ` / Year ${currentUser.academicYear}` : ''}
                 {currentUser.batch ? ` / ${currentUser.batch}` : ''}
               </span>
             </div>

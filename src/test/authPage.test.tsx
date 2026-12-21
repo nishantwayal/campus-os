@@ -8,7 +8,13 @@ const { context } = vi.hoisted(() => ({
     isAuthReady: true,
     isPasswordRecovery: false,
     currentUser: null,
-    state: { users: [], colleges: [], branches: [], semesters: [], divisions: [] },
+    state: {
+      users: [],
+      colleges: [{ slug: 'nmiet', shortName: 'NMIET', name: 'NMIET' }],
+      branches: [{ id: 'br_fe', collegeId: 'col_nmiet', code: 'FE', name: 'First Year Engineering' }],
+      semesters: [{ id: 'sem_1', collegeId: 'col_nmiet', number: 1, label: 'Semester 1' }],
+      divisions: [{ id: 'div_fe_a', collegeId: 'col_nmiet', branchId: 'br_fe', semesterId: 'sem_1', name: 'A' }],
+    },
     loginWithEmail: vi.fn(),
     loginWithGoogle: vi.fn(),
     resendEmailConfirmation: vi.fn(),
@@ -42,6 +48,12 @@ describe('AuthPage email registration', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    expect(screen.queryByLabelText(/Full Name/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Academic Year/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Continue as Student/i }));
+    expect(screen.getByLabelText(/Academic Year/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Semester/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Batch/i)).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: /Full Name/i }), {
       target: { value: 'Nishant Wayal' },
     });
@@ -62,6 +74,7 @@ describe('AuthPage email registration', () => {
       password: 'safe-password-123',
       requestedRole: 'student',
       enrollmentNo: 'NMIET-FE-2026-041',
+      academicYear: 1,
       batch: '1',
     }));
     expect(await screen.findByRole('status')).toHaveTextContent(
@@ -73,5 +86,57 @@ describe('AuthPage email registration', () => {
     await waitFor(() => {
       expect(context.resendEmailConfirmation).toHaveBeenCalledWith('nishaantwayal@gmail.com');
     });
+  });
+
+  it('shows faculty-specific fields without student academic fields', async () => {
+    context.registerAccount.mockResolvedValue({ ok: true, requiresEmailConfirmation: true });
+
+    render(
+      <MemoryRouter>
+        <AuthPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    fireEvent.change(screen.getByLabelText(/Choose your campus role/i), {
+      target: { value: 'faculty' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue as Faculty/i }));
+
+    expect(screen.getByLabelText(/Department/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Faculty \/ Staff ID/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Appointment proof reference/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Academic Year/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Student Roll Number/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Semester$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Batch$/i)).not.toBeInTheDocument();
+  });
+
+  it('switches between business and principal-specific signup fields', () => {
+    render(
+      <MemoryRouter>
+        <AuthPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    fireEvent.change(screen.getByLabelText(/Choose your campus role/i), {
+      target: { value: 'canteen_owner' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue as Canteen Owner/i }));
+
+    expect(screen.getByLabelText(/Business \/ canteen name/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Business license \/ registration/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Administrative title/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Change role/i }));
+    fireEvent.change(screen.getByLabelText(/Choose your campus role/i), {
+      target: { value: 'principal' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Continue as Principal/i }));
+
+    expect(screen.getByLabelText(/Administrative title/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Administrative office \/ institution/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Business \/ canteen name/i)).not.toBeInTheDocument();
   });
 });

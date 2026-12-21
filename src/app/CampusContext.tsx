@@ -221,12 +221,13 @@ interface CampusContextValue {
     email: string;
     password: string;
     requestedRole: UserRole;
-    enrollmentNo: string;
-    batch: '1' | '2' | '3';
+    enrollmentNo?: string;
+    academicYear?: number;
+    batch?: '1' | '2' | '3';
     collegeSlug: string;
-    branchCode: string;
-    semesterNumber: number;
-    divisionName: string;
+    branchCode?: string;
+    semesterNumber?: number;
+    divisionName?: string;
     roleProofRef?: string;
   }) => Promise<{
     ok: boolean;
@@ -528,6 +529,9 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       enrollmentNo: typeof user.user_metadata?.enrollment_no === 'string'
         ? user.user_metadata.enrollment_no
         : undefined,
+      academicYear: /^[1-4]$/.test(String(user.user_metadata?.academic_year ?? ''))
+        ? Number(user.user_metadata?.academic_year)
+        : undefined,
       batch: ['1', '2', '3'].includes(user.user_metadata?.batch)
         ? user.user_metadata.batch as '1' | '2' | '3'
         : undefined,
@@ -713,12 +717,13 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       email: string;
       password: string;
       requestedRole: UserRole;
-      enrollmentNo: string;
-      batch: '1' | '2' | '3';
+      enrollmentNo?: string;
+      academicYear?: number;
+      batch?: '1' | '2' | '3';
       collegeSlug: string;
-      branchCode: string;
-      semesterNumber: number;
-      divisionName: string;
+      branchCode?: string;
+      semesterNumber?: number;
+      divisionName?: string;
       roleProofRef?: string;
     }): Promise<{
       ok: boolean;
@@ -733,13 +738,14 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           options: {
             data: {
               full_name: input.fullName.trim(),
-              enrollment_no: input.enrollmentNo.trim(),
-              batch: input.batch,
+              enrollment_no: input.enrollmentNo?.trim() ?? '',
+              academic_year: input.academicYear ? String(input.academicYear) : '',
+              batch: input.batch ?? '',
               requested_role: input.requestedRole,
               college_slug: input.collegeSlug,
-              branch_code: input.branchCode,
-              semester_number: String(input.semesterNumber),
-              division_name: input.divisionName,
+              branch_code: input.branchCode ?? '',
+              semester_number: input.semesterNumber ? String(input.semesterNumber) : '',
+              division_name: input.divisionName ?? '',
               role_proof_ref: input.roleProofRef?.trim() ?? '',
             },
             emailRedirectTo: supabaseAuthRedirectUrl || `${window.location.origin}/auth`,
@@ -770,14 +776,15 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         id: generateId('usr'),
         email: normalizedEmail,
         fullName: input.fullName.trim(),
-        enrollmentNo: input.enrollmentNo.trim(),
+        enrollmentNo: input.enrollmentNo?.trim() || undefined,
+        academicYear: input.academicYear,
         batch: input.batch,
         requestedRole: input.requestedRole,
         collegeId: input.collegeSlug === 'nmiet' ? 'col_nmiet' : null,
         branchId: input.branchCode === 'FE' ? 'br_fe' : null,
-        semesterId: `sem_${input.semesterNumber}`,
+        semesterId: input.semesterNumber ? `sem_${input.semesterNumber}` : null,
         divisionId: input.collegeSlug === 'nmiet'
-          ? `div_fe_${input.divisionName.toLowerCase()}`
+          ? input.divisionName ? `div_fe_${input.divisionName.toLowerCase()}` : null
           : null,
         verificationStatus: input.requestedRole === 'student' ? 'unverified' : 'verification_pending',
         roles: input.requestedRole === 'student' ? ['student'] : [],

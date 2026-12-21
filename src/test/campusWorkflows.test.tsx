@@ -81,7 +81,9 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
     expect(screen.queryByLabelText(/Mobile Number/i)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
-    expect(screen.getByLabelText(/Which campus position/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Choose your campus role/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Full Name/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Email Address/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sign up with Google/i })).not.toBeInTheDocument();
   });
 

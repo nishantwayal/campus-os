@@ -16,8 +16,9 @@ const registerSchema = z.object({
   fullName: z.string().min(2, 'Enter your full name'),
   email: z.string().email('Enter a valid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  enrollmentNo: z.string().trim().min(2, 'Enter your student roll number.').max(32, 'Roll number is too long.'),
-  batch: z.enum(['1', '2', '3']),
+  enrollmentNo: z.string().trim().max(32, 'Roll number is too long.').optional(),
+  academicYear: z.number().int().min(1).max(4).optional(),
+  batch: z.enum(['1', '2', '3']).optional(),
   requestedRole: z.enum([
     'student',
     'senior',
@@ -31,19 +32,81 @@ const registerSchema = z.object({
     'moderator',
   ]),
   collegeSlug: z.string().min(1),
-  branchCode: z.string().min(1),
-  semesterNumber: z.number().int().min(1),
-  divisionName: z.string().min(1),
+  branchCode: z.string().optional(),
+  semesterNumber: z.number().int().min(1).optional(),
+  divisionName: z.string().optional(),
   roleProofRef: z.string().optional(),
 }).superRefine((value, context) => {
-  if (value.requestedRole !== 'student' && !value.roleProofRef?.trim()) {
+  if (value.requestedRole === 'student') {
+    if (!value.enrollmentNo?.trim() || value.enrollmentNo.trim().length < 2) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['enrollmentNo'], message: 'Enter your student roll number.' });
+    }
+    if (!value.academicYear || !value.batch || !value.branchCode || !value.semesterNumber || !value.divisionName) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'Complete your student academic details.' });
+    }
+  } else if (!value.roleProofRef?.trim()) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['roleProofRef'],
-      message: 'Enter a proof reference for the requested role.',
+      message: 'Complete the requested role details.',
     });
   }
 });
+
+type RoleField = {
+  name: string;
+  label: string;
+  placeholder: string;
+};
+
+const ROLE_FIELDS: Partial<Record<UserRole, RoleField[]>> = {
+  senior: [
+    { name: 'department', label: 'Graduated Department', placeholder: 'e.g. Computer Engineering' },
+    { name: 'graduationYear', label: 'Graduation Year', placeholder: 'e.g. 2023' },
+    { name: 'alumniReference', label: 'Alumni ID or verification reference', placeholder: 'Alumni ID or other verification reference' },
+  ],
+  faculty: [
+    { name: 'department', label: 'Department', placeholder: 'e.g. Computer Engineering' },
+    { name: 'staffId', label: 'Faculty / Staff ID', placeholder: 'Your institution-issued ID' },
+    { name: 'appointmentReference', label: 'Appointment proof reference', placeholder: 'Appointment letter or HR reference' },
+  ],
+  class_representative: [
+    { name: 'department', label: 'Department', placeholder: 'e.g. Computer Engineering' },
+    { name: 'representedSection', label: 'Section represented', placeholder: 'e.g. COMP-A' },
+    { name: 'studentRollNo', label: 'Student roll number', placeholder: 'Your student roll number' },
+    { name: 'authorizationReference', label: 'CR authorization reference', placeholder: 'Faculty approval or appointment reference' },
+  ],
+  club_coordinator: [
+    { name: 'clubName', label: 'Club / organization name', placeholder: 'Name of the club you coordinate' },
+    { name: 'coordinatorTitle', label: 'Your coordinator position', placeholder: 'e.g. President, Technical Lead' },
+    { name: 'sponsorReference', label: 'Faculty sponsor or authorization', placeholder: 'Faculty sponsor name or approval reference' },
+  ],
+  canteen_owner: [
+    { name: 'businessName', label: 'Business / canteen name', placeholder: 'Name shown on your canteen license' },
+    { name: 'businessLicense', label: 'Business license / registration', placeholder: 'License or registration reference' },
+    { name: 'serviceLocation', label: 'Service location on campus', placeholder: 'Building, floor, or canteen location' },
+  ],
+  canteen_employee: [
+    { name: 'businessName', label: 'Canteen / employer name', placeholder: 'Name of your canteen or employer' },
+    { name: 'employeeId', label: 'Employee ID', placeholder: 'Your employee or contractor ID' },
+    { name: 'supervisorReference', label: 'Supervisor / employment reference', placeholder: 'Supervisor name or employment reference' },
+  ],
+  delivery_employee: [
+    { name: 'employerName', label: 'Employer / delivery provider', placeholder: 'Name of your employer or provider' },
+    { name: 'employeeId', label: 'Employee ID', placeholder: 'Your employee or contractor ID' },
+    { name: 'serviceArea', label: 'Assigned delivery area', placeholder: 'Campus buildings or delivery zone' },
+  ],
+  principal: [
+    { name: 'administrativeTitle', label: 'Administrative title', placeholder: 'e.g. Principal, Director' },
+    { name: 'officeName', label: 'Administrative office / institution', placeholder: 'Office or institution name' },
+    { name: 'appointmentReference', label: 'Official appointment reference', placeholder: 'Appointment letter or official reference' },
+  ],
+  moderator: [
+    { name: 'responsibilityArea', label: 'Moderation responsibility', placeholder: 'e.g. Student community, campus-wide' },
+    { name: 'staffId', label: 'Staff / authorization ID', placeholder: 'Your staff ID or authorization' },
+    { name: 'authorizationReference', label: 'Approval reference', placeholder: 'Admin authorization reference' },
+  ],
+};
 
 const SIGNUP_ROLES: UserRole[] = [
   'student',
@@ -77,8 +140,10 @@ export const AuthPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>('login');
+  const [registrationStep, setRegistrationStep] = useState<'role' | 'details'>('role');
   const [fullName, setFullName] = useState('');
   const [enrollmentNo, setEnrollmentNo] = useState('');
+  const [academicYear, setAcademicYear] = useState(1);
   const [studentBatch, setStudentBatch] = useState<'1' | '2' | '3'>('1');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -87,7 +152,7 @@ export const AuthPage: React.FC = () => {
   const [branchCode, setBranchCode] = useState('FE');
   const [semesterNumber, setSemesterNumber] = useState(1);
   const [divisionName, setDivisionName] = useState('A');
-  const [roleProofRef, setRoleProofRef] = useState('');
+  const [roleDetails, setRoleDetails] = useState<Record<string, string>>({});
   const [confirmPassword, setConfirmPassword] = useState('');
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -215,18 +280,28 @@ export const AuthPage: React.FC = () => {
         setMode('login');
         navigate('/', { replace: true });
       } else {
+        const roleSpecificFields = ROLE_FIELDS[selectedRole] ?? [];
+        const submittedRoleDetails = roleSpecificFields.map((field) => (
+          `${field.label}: ${roleDetails[field.name]?.trim() ?? ''}`
+        ));
+        const roleDetailsComplete = roleSpecificFields.every((field) => roleDetails[field.name]?.trim());
+        if (!roleDetailsComplete) {
+          setError('Complete the fields shown for your selected role.');
+          return;
+        }
         const parsed = registerSchema.safeParse({
           fullName,
           email,
           password,
-          enrollmentNo: enrollmentNo || 'N/A',
-          batch: studentBatch,
+          enrollmentNo: selectedRole === 'student' ? enrollmentNo : undefined,
+          academicYear: selectedRole === 'student' ? academicYear : undefined,
+          batch: selectedRole === 'student' ? studentBatch : undefined,
           requestedRole: selectedRole,
           collegeSlug,
-          branchCode,
-          semesterNumber,
-          divisionName,
-          roleProofRef: selectedRole === 'student' ? undefined : roleProofRef,
+          branchCode: selectedRole === 'student' ? branchCode : undefined,
+          semesterNumber: selectedRole === 'student' ? semesterNumber : undefined,
+          divisionName: selectedRole === 'student' ? divisionName : undefined,
+          roleProofRef: selectedRole === 'student' ? undefined : submittedRoleDetails.join(' | '),
         });
         if (!parsed.success) {
           setError(parsed.error.issues[0]?.message ?? 'Invalid registration details');
@@ -250,6 +325,33 @@ export const AuthPage: React.FC = () => {
       setBusy(false);
     }
   };
+
+  const signupCollegeId = collegeSlug === 'nmiet' ? 'col_nmiet' : 'col_pied';
+  const branchHasStudentSection = (collegeId: string, branchId: string) =>
+    state.divisions.some((division) =>
+      division.collegeId === collegeId && division.branchId === branchId,
+    );
+  const studentBranches = state.branches.filter((branch) =>
+    branch.collegeId === signupCollegeId &&
+    branchHasStudentSection(signupCollegeId, branch.id),
+  );
+  const selectedStudentBranch = studentBranches.find((branch) => branch.code === branchCode);
+  const studentSemesters = state.semesters.filter((semester) =>
+    semester.collegeId === signupCollegeId &&
+    state.divisions.some((division) =>
+      division.collegeId === signupCollegeId &&
+      division.branchId === selectedStudentBranch?.id &&
+      division.semesterId === semester.id,
+    ),
+  );
+  const studentYears = [...new Set(studentSemesters.map((semester) => Math.ceil(semester.number / 2)))];
+  const yearSemesters = studentSemesters.filter((semester) =>
+    Math.ceil(semester.number / 2) === academicYear,
+  );
+  const studentBranchSections = state.divisions.filter((division) =>
+    division.collegeId === signupCollegeId &&
+    division.branchId === selectedStudentBranch?.id,
+  );
 
   return (
     <div className="min-h-screen bg-ivory px-4 py-10 text-navy dark:bg-[#0D1523] dark:text-ivory">
@@ -331,6 +433,7 @@ export const AuthPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setMode(tab);
+                    if (tab === 'register') setRegistrationStep('role');
                     setError(null);
                   }}
                   className={`flex-1 rounded-lg py-2 text-xs font-semibold transition ${
@@ -345,91 +448,40 @@ export const AuthPage: React.FC = () => {
             </div>
           )}
 
-          {mode === 'register' && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label htmlFor="signupCollege" className="mb-1 block text-xs font-semibold">College</label>
-                <select
-                  id="signupCollege"
-                  value={collegeSlug}
-                  onChange={(e) => {
-                    const nextSlug = e.target.value;
-                    const tenantId = nextSlug === 'nmiet' ? 'col_nmiet' : 'col_pied';
-                    setCollegeSlug(nextSlug);
-                    const nextBranch = state.branches.find((branch) => branch.collegeId === tenantId);
-                    const nextSemester = state.semesters.find((semester) => semester.collegeId === tenantId);
-                    setBranchCode(nextBranch?.code ?? '');
-                    setSemesterNumber(nextSemester?.number ?? 1);
-                    setDivisionName('A');
-                  }}
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                >
-                  {state.colleges.map((college) => (
-                    <option key={college.slug} value={college.slug}>{college.shortName} — {college.name}</option>
-                  ))}
-                </select>
-              </div>
+          {mode === 'register' && registrationStep === 'role' && (
+            <section aria-labelledby="signup-role-heading" className="space-y-4">
               <div>
-                <label htmlFor="signupBranch" className="mb-1 block text-xs font-semibold">Branch / Department</label>
-                <select
-                  id="signupBranch"
-                  value={branchCode}
-                  onChange={(e) => setBranchCode(e.target.value)}
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                >
-                  {state.branches.filter((branch) => branch.collegeId === (collegeSlug === 'nmiet' ? 'col_nmiet' : 'col_pied')).map((branch) => (
-                    <option key={branch.code} value={branch.code}>{branch.code} — {branch.name}</option>
-                  ))}
-                </select>
+                <h2 id="signup-role-heading" className="font-display text-xl font-bold">Who are you joining as?</h2>
+                <p className="mt-1 text-xs text-navy-400 dark:text-campusSlate-300">
+                  Choose your role first. We’ll only ask for details that apply to it.
+                </p>
               </div>
-              <div>
-                <label htmlFor="signupSemester" className="mb-1 block text-xs font-semibold">Semester</label>
-                <select
-                  id="signupSemester"
-                  value={semesterNumber}
-                  onChange={(e) => setSemesterNumber(Number(e.target.value))}
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                >
-                  {state.semesters.filter((semester) => semester.collegeId === (collegeSlug === 'nmiet' ? 'col_nmiet' : 'col_pied')).map((semester) => (
-                    <option key={semester.number} value={semester.number}>{semester.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="signupDivision" className="mb-1 block text-xs font-semibold">Section / Division</label>
-                <select
-                  id="signupDivision"
-                  value={divisionName}
-                  onChange={(e) => setDivisionName(e.target.value)}
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                >
-                  {state.divisions
-                    .filter((division) =>
-                      division.collegeId === (collegeSlug === 'nmiet' ? 'col_nmiet' : 'col_pied') &&
-                      division.branchId === state.branches.find((branch) => branch.collegeId === (collegeSlug === 'nmiet' ? 'col_nmiet' : 'col_pied') && branch.code === branchCode)?.id &&
-                      division.semesterId === state.semesters.find((semester) => semester.collegeId === (collegeSlug === 'nmiet' ? 'col_nmiet' : 'col_pied') && semester.number === semesterNumber)?.id,
-                    )
-                    .map((division) => (
-                      <option key={division.id} value={division.name}>{division.name}</option>
-                    ))}
-                </select>
-              </div>
-            </div>
-          )}
-
-          {mode === 'register' && selectedRole !== 'student' && (
-            <div>
-              <label htmlFor="roleProofRef" className="mb-1 block text-xs font-semibold">Proof reference (required for approval)</label>
-              <input
-                id="roleProofRef"
-                type="text"
-                value={roleProofRef}
-                onChange={(e) => setRoleProofRef(e.target.value)}
-                placeholder="Staff ID, appointment letter, CR authorization, etc."
-                className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
-                required
-              />
-            </div>
+              <label htmlFor="signupRole" className="sr-only">Choose your campus role</label>
+              <select
+                id="signupRole"
+                value={selectedRole}
+                onChange={(e) => {
+                  setSelectedRole(e.target.value as UserRole);
+                  setRoleDetails({});
+                  setError(null);
+                }}
+                className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-3 text-sm dark:border-ivory/15 dark:bg-navy-900"
+              >
+                {SIGNUP_ROLES.map((role) => (
+                  <option key={role} value={role}>{formatRoleLabel(role)}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setRegistrationStep('details');
+                  setError(null);
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-ivory dark:bg-amber dark:text-navy-900"
+              >
+                Continue as {formatRoleLabel(selectedRole)} <ArrowRight className="h-4 w-4" />
+              </button>
+            </section>
           )}
 
           {confirmationEmail && mode === 'login' && (
@@ -460,189 +512,343 @@ export const AuthPage: React.FC = () => {
                 <Chrome className="h-4 w-4" aria-hidden="true" />
                 Continue with Google
               </button>
-
               <div className="flex items-center gap-3 text-[11px] text-navy-400 dark:text-campusSlate-300" aria-hidden="true">
                 <span className="h-px flex-1 bg-navy/10 dark:bg-ivory/10" />
                 or sign in with
                 <span className="h-px flex-1 bg-navy/10 dark:bg-ivory/10" />
               </div>
-
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'register' && (
+          {mode === 'register' && registrationStep === 'details' && (
+            <div className="mb-4 flex items-center justify-between gap-3">
               <div>
-                <label htmlFor="fullName" className="mb-1 block text-xs font-semibold">Full Name</label>
-                <input
-                  id="fullName"
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g. Tanvi Deshpande"
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
-                  required
-                />
+                <div className="text-xs text-navy-400 dark:text-campusSlate-300">Creating account as</div>
+                <div className="font-semibold">{formatRoleLabel(selectedRole)}</div>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={() => {
+                  setRegistrationStep('role');
+                  setError(null);
+                }}
+                className="text-xs font-semibold text-campusGreen underline underline-offset-2"
+              >
+                Change role
+              </button>
+            </div>
+          )}
 
-            {mode === 'register' && selectedRole === 'student' && (
-              <div>
-                <label htmlFor="studentBatch" className="mb-1 block text-xs font-semibold">Student Batch</label>
-                <select
-                  id="studentBatch"
-                  value={studentBatch}
-                  onChange={(e) => setStudentBatch(e.target.value as typeof studentBatch)}
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                >
-                  <option value="1">Batch 1</option>
-                  <option value="2">Batch 2</option>
-                  <option value="3">Batch 3</option>
-                </select>
-              </div>
-            )}
+          {mode !== 'register' || registrationStep === 'details' ? (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {mode === 'register' && (
+                <>
+                  <div>
+                    <label htmlFor="signupCollege" className="mb-1 block text-xs font-semibold">College / Institution</label>
+                    <select
+                      id="signupCollege"
+                      value={collegeSlug}
+                      onChange={(e) => {
+                        const nextSlug = e.target.value;
+                        const tenantId = nextSlug === 'nmiet' ? 'col_nmiet' : 'col_pied';
+                        const nextBranch = state.branches.find((branch) =>
+                          branch.collegeId === tenantId &&
+                          state.divisions.some((division) =>
+                            division.collegeId === tenantId && division.branchId === branch.id,
+                          ),
+                        );
+                        const nextSemester = state.semesters.find((semester) =>
+                          semester.collegeId === tenantId &&
+                          state.divisions.some((division) =>
+                            division.collegeId === tenantId &&
+                            division.branchId === nextBranch?.id &&
+                            division.semesterId === semester.id,
+                          ),
+                        );
+                        const nextSection = state.divisions.find((division) =>
+                          division.collegeId === tenantId &&
+                          division.branchId === nextBranch?.id &&
+                          division.semesterId === nextSemester?.id,
+                        );
+                        setCollegeSlug(nextSlug);
+                        setBranchCode(nextBranch?.code ?? '');
+                        setSemesterNumber(nextSemester?.number ?? 1);
+                        setAcademicYear(nextSemester ? Math.ceil(nextSemester.number / 2) : 1);
+                        setDivisionName(nextSection?.name ?? '');
+                      }}
+                      className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                      required
+                    >
+                      {state.colleges.map((college) => (
+                        <option key={college.slug} value={college.slug}>{college.shortName} — {college.name}</option>
+                      ))}
+                    </select>
+                  </div>
 
-            {mode === 'register' && selectedRole === 'student' && (
-              <div>
-                <label htmlFor="enrollmentNo" className="mb-1 block text-xs font-semibold">Student Roll Number</label>
-                <input
-                  id="enrollmentNo"
-                  type="text"
-                  value={enrollmentNo}
-                  onChange={(e) => setEnrollmentNo(e.target.value)}
-                  placeholder="e.g. NMIET-FE-2026-041"
-                  autoComplete="off"
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
-                  required
-                />
-              </div>
-            )}
+                  {selectedRole === 'student' && (
+                    <section className="grid gap-3 sm:grid-cols-2" aria-label="Student academic details">
+                      <div>
+                        <label htmlFor="academicYear" className="mb-1 block text-xs font-semibold">Academic Year</label>
+                        <select
+                          id="academicYear"
+                          value={academicYear}
+                          onChange={(e) => {
+                            const nextYear = Number(e.target.value);
+                            const nextSemester = studentSemesters.find((semester) =>
+                              Math.ceil(semester.number / 2) === nextYear,
+                            );
+                            setAcademicYear(nextYear);
+                            if (nextSemester) {
+                              setSemesterNumber(nextSemester.number);
+                              setDivisionName(studentBranchSections.find(
+                                (section) => section.semesterId === nextSemester.id,
+                              )?.name ?? '');
+                            }
+                          }}
+                          className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                        >
+                          {studentYears.map((year) => <option key={year} value={year}>Year {year}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="signupBranch" className="mb-1 block text-xs font-semibold">Branch</label>
+                        <select
+                          id="signupBranch"
+                          value={branchCode}
+                          onChange={(e) => {
+                            const nextBranch = studentBranches.find((branch) => branch.code === e.target.value);
+                            const nextSemester = state.semesters.find((semester) =>
+                              semester.collegeId === signupCollegeId &&
+                              state.divisions.some((division) =>
+                                division.collegeId === signupCollegeId &&
+                                division.branchId === nextBranch?.id &&
+                                division.semesterId === semester.id,
+                              ),
+                            );
+                            const nextSection = state.divisions.find((division) =>
+                              division.collegeId === signupCollegeId &&
+                              division.branchId === nextBranch?.id &&
+                              division.semesterId === nextSemester?.id,
+                            );
+                            setBranchCode(e.target.value);
+                            if (nextSemester) {
+                              setSemesterNumber(nextSemester.number);
+                              setAcademicYear(Math.ceil(nextSemester.number / 2));
+                            }
+                            setDivisionName(nextSection?.name ?? '');
+                          }}
+                          className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                        >
+                          {studentBranches.map((branch) => (
+                            <option key={branch.code} value={branch.code}>{branch.code} — {branch.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="signupSemester" className="mb-1 block text-xs font-semibold">Semester</label>
+                        <select
+                          id="signupSemester"
+                          value={semesterNumber}
+                          onChange={(e) => {
+                            const nextNumber = Number(e.target.value);
+                            const nextSemester = studentSemesters.find((semester) => semester.number === nextNumber);
+                            setSemesterNumber(nextNumber);
+                            setAcademicYear(Math.ceil(nextNumber / 2));
+                            setDivisionName(studentBranchSections.find(
+                              (section) => section.semesterId === nextSemester?.id,
+                            )?.name ?? '');
+                          }}
+                          className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                        >
+                          {yearSemesters.map((semester) => (
+                            <option key={semester.number} value={semester.number}>{semester.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="signupDivision" className="mb-1 block text-xs font-semibold">Section / Division</label>
+                        <select
+                          id="signupDivision"
+                          value={divisionName}
+                          onChange={(e) => setDivisionName(e.target.value)}
+                          className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                        >
+                          {studentBranchSections
+                            .filter((division) =>
+                              division.semesterId === studentSemesters.find((semester) => semester.number === semesterNumber)?.id,
+                            )
+                            .map((division) => <option key={division.id} value={division.name}>{division.name}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="studentBatch" className="mb-1 block text-xs font-semibold">Batch</label>
+                        <select
+                          id="studentBatch"
+                          value={studentBatch}
+                          onChange={(e) => setStudentBatch(e.target.value as typeof studentBatch)}
+                          className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
+                        >
+                          <option value="1">Batch 1</option>
+                          <option value="2">Batch 2</option>
+                          <option value="3">Batch 3</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="enrollmentNo" className="mb-1 block text-xs font-semibold">Student Roll Number</label>
+                        <input
+                          id="enrollmentNo"
+                          type="text"
+                          value={enrollmentNo}
+                          onChange={(e) => setEnrollmentNo(e.target.value)}
+                          placeholder="e.g. NMIET-FE-2026-041"
+                          autoComplete="off"
+                          className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                          required
+                        />
+                      </div>
+                    </section>
+                  )}
 
-            {mode === 'register' && (
-              <div>
-                <label htmlFor="signupRole" className="mb-1 block text-xs font-semibold">Which campus position are you applying for?</label>
-                <select
-                  id="signupRole"
-                  value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value as UserRole)}
-                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                >
-                  {SIGNUP_ROLES.map((role) => (
-                    <option key={role} value={role}>{formatRoleLabel(role)}</option>
+                  {ROLE_FIELDS[selectedRole]?.map((field) => (
+                    <div key={field.name}>
+                      <label htmlFor={`roleField-${field.name}`} className="mb-1 block text-xs font-semibold">{field.label}</label>
+                      <input
+                        id={`roleField-${field.name}`}
+                        type="text"
+                        value={roleDetails[field.name] ?? ''}
+                        onChange={(e) => setRoleDetails((previous) => ({ ...previous, [field.name]: e.target.value }))}
+                        placeholder={field.placeholder}
+                        autoComplete="off"
+                        className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                        required
+                      />
+                    </div>
                   ))}
-                </select>
-                <p className="mt-1 text-[11px] text-navy-400 dark:text-campusSlate-300">
-                  Non-student positions are sent to the Super Admin. You will see a waiting page until approval.
-                </p>
-              </div>
-            )}
 
-            {(mode === 'register' || mode === 'forgot' || mode === 'login') && (
-              <div>
-                <label htmlFor="email" className="mb-1 block text-xs font-semibold">Email Address</label>
-                <div className="flex items-center gap-2 rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 focus-within:border-amber dark:border-ivory/15 dark:bg-navy-900">
-                  <Mail className="h-4 w-4 text-navy-400" aria-hidden="true" />
-                  <input
-                    id="email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@nmiet.edu.in"
-                    autoComplete="email"
-                    className="w-full bg-transparent text-sm outline-none"
-                    required
-                  />
-                </div>
-              </div>
-            )}
+                  <div className="border-t border-navy/10 pt-4 dark:border-ivory/10">
+                    <h3 className="mb-3 text-sm font-semibold">Account details</h3>
+                    <label htmlFor="fullName" className="mb-1 block text-xs font-semibold">Full Name</label>
+                    <input
+                      id="fullName"
+                      type="text"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Your full name"
+                      autoComplete="name"
+                      className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                      required
+                    />
+                  </div>
+                </>
+              )}
 
-            {mode !== 'forgot' && mode !== 'reset' && (
-              <div>
-                <label htmlFor="password" className="mb-1 block text-xs font-semibold">Password</label>
-                <div className="flex items-center gap-2 rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 focus-within:border-amber dark:border-ivory/15 dark:bg-navy-900">
-                  <KeyRound className="h-4 w-4 text-navy-400" aria-hidden="true" />
-                  <input
-                    id="password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password"
-                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    className="w-full bg-transparent text-sm outline-none"
-                    required
-                  />
-                </div>
-              </div>
-            )}
-
-            {mode === 'reset' && (
-              <>
+              {(mode === 'register' || mode === 'forgot' || mode === 'login') && (
                 <div>
-                  <label htmlFor="password" className="mb-1 block text-xs font-semibold">New Password</label>
-                  <input
-                    id="password"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
-                    required
-                  />
+                  <label htmlFor="email" className="mb-1 block text-xs font-semibold">Email Address</label>
+                  <div className="flex items-center gap-2 rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 focus-within:border-amber dark:border-ivory/15 dark:bg-navy-900">
+                    <Mail className="h-4 w-4 text-navy-400" aria-hidden="true" />
+                    <input
+                      id="email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@nmiet.edu.in"
+                      autoComplete="email"
+                      className="w-full bg-transparent text-sm outline-none"
+                      required
+                    />
+                  </div>
                 </div>
+              )}
+
+              {mode !== 'forgot' && mode !== 'reset' && (
                 <div>
-                  <label htmlFor="confirmPassword" className="mb-1 block text-xs font-semibold">Confirm New Password</label>
-                  <input
-                    id="confirmPassword"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
-                    required
-                  />
+                  <label htmlFor="password" className="mb-1 block text-xs font-semibold">Password</label>
+                  <div className="flex items-center gap-2 rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 focus-within:border-amber dark:border-ivory/15 dark:bg-navy-900">
+                    <KeyRound className="h-4 w-4 text-navy-400" aria-hidden="true" />
+                    <input
+                      id="password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter password"
+                      autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                      className="w-full bg-transparent text-sm outline-none"
+                      required
+                    />
+                  </div>
                 </div>
-              </>
-            )}
+              )}
 
-            {error && (
-              <div role="alert" aria-live="polite" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
-                {error}
-              </div>
-            )}
+              {mode === 'reset' && (
+                <>
+                  <div>
+                    <label htmlFor="password" className="mb-1 block text-xs font-semibold">New Password</label>
+                    <input
+                      id="password"
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="confirmPassword" className="mb-1 block text-xs font-semibold">Confirm New Password</label>
+                    <input
+                      id="confirmPassword"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
+                      required
+                    />
+                  </div>
+                </>
+              )}
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-ivory shadow-card transition hover:bg-navy-600 disabled:opacity-60 dark:bg-amber dark:text-navy-900"
-            >
-              <span>
-                {mode === 'login'
-                  ? 'Sign In to Campus OS'
-                  : mode === 'register'
-                    ? 'Create Account'
-                    : mode === 'forgot'
-                      ? 'Send Reset Link'
-                      : 'Update Password'}
-              </span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
+              {error && (
+                <div role="alert" aria-live="polite" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+                  {error}
+                </div>
+              )}
 
-            {mode !== 'reset' && (
-              <div className="flex items-center justify-between text-xs text-navy-400 dark:text-campusSlate-300">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode(mode === 'forgot' ? 'login' : 'forgot');
-                    setError(null);
-                  }}
-                  className="hover:underline"
-                >
-                  {mode === 'forgot' ? 'Back to Sign In' : 'Forgot password?'}
-                </button>
-                {mode === 'register' && <span>Students can join without proof</span>}
-              </div>
-            )}
-          </form>
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-ivory shadow-card transition hover:bg-navy-600 disabled:opacity-60 dark:bg-amber dark:text-navy-900"
+              >
+                <span>
+                  {mode === 'login'
+                    ? 'Sign In to Campus OS'
+                    : mode === 'register'
+                      ? 'Create Account'
+                      : mode === 'forgot'
+                        ? 'Send Reset Link'
+                        : 'Update Password'}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+
+              {mode !== 'reset' && (
+                <div className="flex items-center justify-between text-xs text-navy-400 dark:text-campusSlate-300">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode(mode === 'forgot' ? 'login' : 'forgot');
+                      setError(null);
+                    }}
+                    className="hover:underline"
+                  >
+                    {mode === 'forgot' ? 'Back to Sign In' : 'Forgot password?'}
+                  </button>
+                  {mode === 'register' && <span>Staff workspaces open after Super Admin approval</span>}
+                </div>
+              )}
+            </form>
+          ) : null}
         </SurfaceCard>
       </div>
     </div>
