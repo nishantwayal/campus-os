@@ -11,7 +11,7 @@
 
 ## 2. Authentication Providers
 
-- In Supabase **Authentication → Providers**, enable Google and configure the OAuth client ID and secret from Google Cloud.
+- In Supabase **Authentication → Providers**, enable Google and configure the OAuth client ID and secret from Google Cloud. Keep new user sign-ups enabled to allow first-time Google users to create an account; the same Google button signs in returning users.
 - Add the deployed app URL (for example `https://campus.example.com/auth`) to Supabase's allowed redirect URLs. Set `VITE_SUPABASE_REDIRECT_URL` to that URL in the frontend environment.
 - Phone sign-in is currently disabled in the app. Re-enable it only after configuring an SMS provider and a phone-number linking/verification flow.
 - Apply provider-specific rate limits and test both callback and SMS delivery settings before launch.

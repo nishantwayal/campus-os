@@ -58,6 +58,9 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
     expect(screen.getByLabelText(/Password/i)).toBeInTheDocument();
     expect(screen.queryByText(/Mobile number/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Mobile Number/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+    expect(screen.getByRole('button', { name: /Sign up with Google/i })).toBeInTheDocument();
   });
 
   it('blocks student from accessing Administration Portal', () => {

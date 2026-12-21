@@ -255,7 +255,7 @@ export const AuthPage: React.FC = () => {
             </div>
           )}
 
-          {mode === 'login' && (
+          {(mode === 'login' || mode === 'register') && (
             <div className="mb-5 space-y-4">
               <button
                 type="button"
@@ -264,12 +264,12 @@ export const AuthPage: React.FC = () => {
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-navy/15 bg-ivory px-4 py-2.5 text-sm font-semibold transition hover:border-amber hover:bg-ivory-50 disabled:opacity-60 dark:border-ivory/15 dark:bg-navy-900"
               >
                 <Chrome className="h-4 w-4" aria-hidden="true" />
-                Continue with Google
+                {mode === 'register' ? 'Sign up with Google' : 'Continue with Google'}
               </button>
 
               <div className="flex items-center gap-3 text-[11px] text-navy-400 dark:text-campusSlate-300" aria-hidden="true">
                 <span className="h-px flex-1 bg-navy/10 dark:bg-ivory/10" />
-                or sign in with
+                {mode === 'register' ? 'or sign up with' : 'or sign in with'}
                 <span className="h-px flex-1 bg-navy/10 dark:bg-ivory/10" />
               </div>
 
