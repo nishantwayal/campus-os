@@ -60,6 +60,7 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
       result = await ctxRef.current!.loginWithEmail(
         'aarav.kulkarni@nmiet.edu.in',
         'password',
+        'col_nmiet',
       );
     });
 
