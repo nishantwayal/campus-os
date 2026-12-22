@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 import { ArrowRight, Chrome, KeyRound, Mail, Shield, Sparkles, UserCheck } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
+import { supabase } from '@/lib/supabase';
 import { Badge, Campus3DEmblem, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { formatRoleLabel } from '@/lib/utils';
 import type { UserRole } from '@/types/campus';
@@ -149,6 +150,9 @@ export const AuthPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [selectedRole, setSelectedRole] = useState<UserRole>('student');
   const [collegeSlug, setCollegeSlug] = useState('nmiet');
+  const [loginColleges, setLoginColleges] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+  const [loginCollegeId, setLoginCollegeId] = useState('');
+  const [collegesLoading, setCollegesLoading] = useState(true);
   const [branchCode, setBranchCode] = useState('FE');
   const [semesterNumber, setSemesterNumber] = useState(1);
   const [divisionName, setDivisionName] = useState('A');
@@ -157,6 +161,35 @@ export const AuthPage: React.FC = () => {
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadColleges = async () => {
+      if (!supabase) {
+        const demo = state.colleges.filter((college) => college.isActive).map((college) => ({ id: college.id, name: college.name, slug: college.slug }));
+        if (active) { setLoginColleges(demo); setLoginCollegeId((current) => current || demo[0]?.id || ''); setCollegesLoading(false); }
+        return;
+      }
+      const { data, error: collegeError } = await supabase
+        .from('colleges')
+        .select('id,name,slug')
+        .eq('is_active', true)
+        .order('name');
+      if (!active) return;
+      if (collegeError) {
+        setError('Could not load affiliated colleges. Please refresh and try again.');
+        setLoginColleges([]);
+      } else {
+        const colleges = data ?? [];
+        setLoginColleges(colleges);
+        const requestedCollegeId = new URLSearchParams(window.location.search).get('collegeId');
+        setLoginCollegeId((current) => current || (requestedCollegeId && colleges.some((college) => college.id === requestedCollegeId) ? requestedCollegeId : colleges[0]?.id || ''));
+      }
+      setCollegesLoading(false);
+    };
+    void loadColleges();
+    return () => { active = false; };
+  }, [isDemoMode, state.colleges]);
 
   useEffect(() => {
     if (isPasswordRecovery) {
@@ -177,7 +210,8 @@ export const AuthPage: React.FC = () => {
     setError(null);
     setBusy(true);
     try {
-      const result = await loginWithGoogle();
+      if (!loginCollegeId) { setError('Select your college first.'); return; }
+      const result = await loginWithGoogle(loginCollegeId);
       if (!result.ok) setError(result.error ?? 'Google sign-in failed.');
     } catch {
       setError('Google sign-in could not be completed. Check your connection and try again.');
@@ -255,7 +289,8 @@ export const AuthPage: React.FC = () => {
           setError(parsed.error.issues[0]?.message ?? 'Invalid credentials');
           return;
         }
-        const res = await loginWithEmail(parsed.data.email, parsed.data.password);
+        if (!loginCollegeId) { setError('Select your college first.'); return; }
+        const res = await loginWithEmail(parsed.data.email, parsed.data.password, loginCollegeId);
         if (!res.ok) {
           setError(res.error ?? 'Sign in failed');
           return;
@@ -503,10 +538,25 @@ export const AuthPage: React.FC = () => {
 
           {mode === 'login' && (
             <div className="mb-5 space-y-4">
+              <div>
+                <label htmlFor="loginCollege" className="mb-1 block text-xs font-semibold">Choose your college</label>
+                <select
+                  id="loginCollege"
+                  value={loginCollegeId}
+                  onChange={(event) => setLoginCollegeId(event.target.value)}
+                  disabled={busy || collegesLoading || loginColleges.length === 0}
+                  required
+                  className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber disabled:opacity-60 dark:border-ivory/15 dark:bg-navy-900"
+                >
+                  <option value="">{collegesLoading ? 'Loading affiliated colleges…' : 'Select your college'}</option>
+                  {loginColleges.map((college) => <option key={college.id} value={college.id}>{college.name}</option>)}
+                </select>
+                {!collegesLoading && loginColleges.length === 0 && <p className="mt-1 text-xs text-red-600">No active affiliated colleges are available.</p>}
+              </div>
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
-                disabled={busy}
+                disabled={busy || !loginCollegeId || collegesLoading}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-navy/15 bg-ivory px-4 py-2.5 text-sm font-semibold transition hover:border-amber hover:bg-ivory-50 disabled:opacity-60 dark:border-ivory/15 dark:bg-navy-900"
               >
                 <Chrome className="h-4 w-4" aria-hidden="true" />
