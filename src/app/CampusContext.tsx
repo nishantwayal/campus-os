@@ -666,8 +666,14 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (email: string, password: string, collegeId: string): Promise<{ ok: boolean; error?: string }> => {
       if (!collegeId) return { ok: false, error: 'Select your college before signing in.' };
       if (supabase) {
+        const loginUrl = new URL(window.location.href);
+        loginUrl.searchParams.set('collegeId', collegeId);
+        window.history.replaceState({}, document.title, loginUrl.pathname + loginUrl.search + loginUrl.hash);
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) {
+          const failedLoginUrl = new URL(window.location.href);
+          failedLoginUrl.searchParams.delete('collegeId');
+          window.history.replaceState({}, document.title, failedLoginUrl.pathname + failedLoginUrl.search + failedLoginUrl.hash);
           if (error.code === 'email_not_confirmed') {
             return { ok: false, error: 'Confirm your email address using the link in your inbox before signing in.' };
           }
