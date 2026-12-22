@@ -594,9 +594,56 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     if (!supabase) return;
     let active = true;
+    let validatedSessionId: string | null = null;
+    const syncValidatedSession = async (user: SupabaseUser | null) => {
+      if (!active) return;
+      if (!user) {
+        validatedSessionId = null;
+        await syncSupabaseUser(null);
+        return;
+      }
+      if (validatedSessionId === user.id) return;
+
+      const params = new URLSearchParams(window.location.search);
+      const requestedCollegeId = params.get('collegeId');
+      if (requestedCollegeId) {
+        const [{ data: membership, error: membershipError }, { data: college, error: collegeError }] = await Promise.all([
+          supabase!
+            .from('college_memberships')
+            .select('college_id')
+            .eq('user_id', user.id)
+            .eq('college_id', requestedCollegeId)
+            .maybeSingle(),
+          supabase!
+            .from('colleges')
+            .select('id')
+            .eq('id', requestedCollegeId)
+            .eq('is_active', true)
+            .maybeSingle(),
+        ]);
+        if (!active) return;
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+        if (membershipError || collegeError || !membership || !college) {
+          validatedSessionId = null;
+          await supabase!.auth.signOut();
+          if (active) {
+            setCurrentUserId(null);
+            pushToast({
+              type: 'error',
+              title: 'College verification failed',
+              description: 'This Google account is not linked to the selected active college. Please choose the correct college and try again.',
+            });
+          }
+          return;
+        }
+      }
+      validatedSessionId = user.id;
+      await syncSupabaseUser(user);
+    };
+
     supabase.auth.getSession().then(async ({ data, error }) => {
       if (!active) return;
-      if (!error) await syncSupabaseUser(data.session?.user ?? null);
+      if (!error) await syncValidatedSession(data.session?.user ?? null);
       if (active) setIsAuthReady(true);
     }).catch(() => {
       if (active) setIsAuthReady(true);
@@ -605,14 +652,14 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
       if (event === 'SIGNED_OUT') setIsPasswordRecovery(false);
       setTimeout(() => {
-        void syncSupabaseUser(session?.user ?? null);
+        void syncValidatedSession(session?.user ?? null);
       }, 0);
     });
     return () => {
       active = false;
       subscription.subscription.unsubscribe();
     };
-  }, [syncSupabaseUser]);
+  }, [pushToast, syncSupabaseUser]);
 
   // --- Auth & Onboarding ---
   const loginWithEmail = useCallback(
