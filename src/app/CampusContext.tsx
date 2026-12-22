@@ -211,8 +211,8 @@ interface CampusContextValue {
   dismissToast: (id: string) => void;
 
   // Auth & Onboarding
-  loginWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  loginWithGoogle: () => Promise<{ ok: boolean; error?: string }>;
+  loginWithEmail: (email: string, password: string, collegeId: string) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: (collegeId: string) => Promise<{ ok: boolean; error?: string }>;
   resendEmailConfirmation: (email: string) => Promise<{ ok: boolean; error?: string }>;
   sendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
   updatePassword: (password: string) => Promise<{ ok: boolean; error?: string }>;
@@ -616,7 +616,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // --- Auth & Onboarding ---
   const loginWithEmail = useCallback(
-    async (email: string, password: string): Promise<{ ok: boolean; error?: string }> => {
+    async (email: string, password: string, collegeId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!collegeId) return { ok: false, error: 'Select your college before signing in.' };
       if (supabase) {
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) {
@@ -630,6 +631,26 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
             };
           }
           return { ok: false, error: error.message };
+        }
+        const { data: membership, error: membershipError } = await supabase
+          .from('college_memberships')
+          .select('college_id')
+          .eq('user_id', data.user.id)
+          .eq('college_id', collegeId)
+          .maybeSingle();
+        if (membershipError || !membership) {
+          await supabase.auth.signOut();
+          return { ok: false, error: 'This account is not registered with the selected college. Choose the college linked to your account.' };
+        }
+        const { data: college, error: collegeError } = await supabase
+          .from('colleges')
+          .select('id')
+          .eq('id', collegeId)
+          .eq('is_active', true)
+          .maybeSingle();
+        if (collegeError || !college) {
+          await supabase.auth.signOut();
+          return { ok: false, error: 'This college is not currently available for sign-in.' };
         }
         const roles = await syncSupabaseUser(data.user);
         const userRole = roles.includes('student')
@@ -648,6 +669,9 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (password.length < 4) {
         return { ok: false, error: 'Password must be at least 4 characters.' };
       }
+      if (matched.collegeId !== collegeId) {
+        return { ok: false, error: 'This demo account belongs to a different college. Select its college and try again.' };
+      }
       setCurrentUserId(matched.id);
       const userRole = matched.roles.includes('student') ? 'student' : matched.roles[0];
       if (userRole) selectActiveRole(userRole);
@@ -657,7 +681,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [pushToast, selectActiveRole, state.users, syncSupabaseUser],
   );
 
-  const loginWithGoogle = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+  const loginWithGoogle = useCallback(async (collegeId: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!collegeId) return { ok: false, error: 'Select your college before signing in.' };
     if (!supabase) {
       return { ok: false, error: 'Google sign-in requires a connected Supabase project.' };
     }
@@ -665,7 +690,11 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: supabaseAuthRedirectUrl || `${window.location.origin}/auth`,
+        redirectTo: (() => {
+          const redirect = new URL(supabaseAuthRedirectUrl || `${window.location.origin}/auth`);
+          redirect.searchParams.set('collegeId', collegeId);
+          return redirect.toString();
+        })(),
       },
     });
     if (error) return { ok: false, error: 'Google sign-in is unavailable. Try again or use email.' };
