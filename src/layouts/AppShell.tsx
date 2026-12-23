@@ -160,7 +160,11 @@ export const AppShell: React.FC = () => {
             <div className="min-w-0">
               <div className="font-display text-base font-bold tracking-tight">Campus OS</div>
               <div className="truncate text-[11px] text-navy-400 dark:text-campusSlate-300">
-                {activeCollege ? `${activeCollege.shortName} • ${activeCollege.city.split(',')[0]}` : 'Unverified Account'}
+                {activeCollege
+                  ? `${activeCollege.shortName} • ${activeCollege.city.split(',')[0]}`
+                  : currentUser?.roles.includes('super_admin')
+                    ? 'Platform Super Admin'
+                    : 'Unverified Account'}
               </div>
             </div>
           </div>

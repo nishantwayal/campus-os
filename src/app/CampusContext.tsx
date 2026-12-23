@@ -40,6 +40,7 @@ import {
   recordDeliveryPaymentCollection,
   verifyDeliveryPinAndComplete,
 } from '@/services/foodOrderService';
+import { validateLoginAccess } from '@/services/authAccessService';
 import type {
   AcademicHoliday,
   AcademicResource,
@@ -125,6 +126,12 @@ const STORAGE_KEY = 'campus_os_state_v1';
 const AUTH_USER_KEY = 'campus_os_active_user_v1';
 const ACTIVE_ROLE_KEY = 'campus_os_active_role_v1';
 const THEME_KEY = 'campus_os_theme_v1';
+const clearAuthContextParams = () => {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('collegeId');
+  url.searchParams.delete('platformAdmin');
+  window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+};
 const USER_ROLE_KEYS: UserRole[] = [
   'student',
   'senior',
@@ -649,7 +656,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [pushToast]);
 
   useEffect(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     let active = true;
     let validatedSessionId: string | null = null;
     const syncValidatedSession = async (user: SupabaseUser | null) => {
@@ -663,49 +671,49 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       const params = new URLSearchParams(window.location.search);
       const requestedCollegeId = params.get('collegeId');
-      if (requestedCollegeId) {
-        const [{ data: membership, error: membershipError }, { data: college, error: collegeError }] = await Promise.all([
-          supabase!
-            .from('college_memberships')
-            .select('college_id')
-            .eq('user_id', user.id)
-            .eq('college_id', requestedCollegeId)
-            .maybeSingle(),
-          supabase!
-            .from('colleges')
-            .select('id')
-            .eq('id', requestedCollegeId)
-            .eq('is_active', true)
-            .maybeSingle(),
-        ]);
+      const platformAdminLogin = params.get('platformAdmin') === '1';
+      if (requestedCollegeId || platformAdminLogin) {
+        const access = await validateLoginAccess(
+          client,
+          user.id,
+          requestedCollegeId,
+          platformAdminLogin,
+        );
         if (!active) return;
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-        if (membershipError || collegeError || !membership || !college) {
+
+        if (!access.ok) {
           validatedSessionId = null;
-          await supabase!.auth.signOut();
+          clearAuthContextParams();
+          await client.auth.signOut();
           if (active) {
             setCurrentUserId(null);
             pushToast({
               type: 'error',
-              title: 'College verification failed',
-              description: 'This Google account is not linked to the selected active college. Please choose the correct college and try again.',
+              title: platformAdminLogin ? 'Super Admin access required' : 'Sign-in verification failed',
+              description: access.error,
             });
           }
           return;
+        }
+
+        clearAuthContextParams();
+        if (access.isSuperAdmin) {
+          localStorage.setItem(ACTIVE_ROLE_KEY, 'super_admin');
+          setActiveRole('super_admin');
         }
       }
       validatedSessionId = user.id;
       await syncSupabaseUser(user);
     };
 
-    supabase.auth.getSession().then(async ({ data, error }) => {
+    client.auth.getSession().then(async ({ data, error }) => {
       if (!active) return;
       if (!error) await syncValidatedSession(data.session?.user ?? null);
       if (active) setIsAuthReady(true);
     }).catch(() => {
       if (active) setIsAuthReady(true);
     });
-    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: subscription } = client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
       if (event === 'SIGNED_OUT') setIsPasswordRecovery(false);
       setTimeout(() => {
@@ -721,16 +729,16 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // --- Auth & Onboarding ---
   const loginWithEmail = useCallback(
     async (email: string, password: string, collegeId: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!collegeId) return { ok: false, error: 'Select your college before signing in.' };
       if (supabase) {
         const loginUrl = new URL(window.location.href);
-        loginUrl.searchParams.set('collegeId', collegeId);
+        loginUrl.searchParams.delete('collegeId');
+        loginUrl.searchParams.delete('platformAdmin');
+        if (collegeId) loginUrl.searchParams.set('collegeId', collegeId);
+        else loginUrl.searchParams.set('platformAdmin', '1');
         window.history.replaceState({}, document.title, loginUrl.pathname + loginUrl.search + loginUrl.hash);
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) {
-          const failedLoginUrl = new URL(window.location.href);
-          failedLoginUrl.searchParams.delete('collegeId');
-          window.history.replaceState({}, document.title, failedLoginUrl.pathname + failedLoginUrl.search + failedLoginUrl.hash);
+          clearAuthContextParams();
           if (error.code === 'email_not_confirmed') {
             return { ok: false, error: 'Confirm your email address using the link in your inbox before signing in.' };
           }
@@ -742,36 +750,35 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           return { ok: false, error: error.message };
         }
-        const { data: membership, error: membershipError } = await supabase
-          .from('college_memberships')
-          .select('college_id')
-          .eq('user_id', data.user.id)
-          .eq('college_id', collegeId)
-          .maybeSingle();
-        if (membershipError || !membership) {
+
+        const access = await validateLoginAccess(supabase, data.user.id, collegeId || null, !collegeId);
+        if (!access.ok) {
           await supabase.auth.signOut();
-          return { ok: false, error: 'This account is not registered with the selected college. Choose the college linked to your account.' };
+          clearAuthContextParams();
+          return { ok: false, error: access.error };
         }
-        const { data: college, error: collegeError } = await supabase
-          .from('colleges')
-          .select('id')
-          .eq('id', collegeId)
-          .eq('is_active', true)
-          .maybeSingle();
-        if (collegeError || !college) {
-          await supabase.auth.signOut();
-          return { ok: false, error: 'This college is not currently available for sign-in.' };
-        }
+
         const roles = await syncSupabaseUser(data.user);
-        const userRole = roles.includes('student')
-          ? 'student'
-          : roles.find((assignedRole) => assignedRole !== 'moderator' && assignedRole !== 'super_admin') ??
-            roles[0];
-        if (userRole) selectActiveRole(userRole);
+        if (access.isSuperAdmin && !roles.includes('super_admin')) {
+          await supabase.auth.signOut();
+          clearAuthContextParams();
+          return { ok: false, error: 'Could not confirm Super Admin access. Contact your platform administrator.' };
+        }
+        const userRole = access.isSuperAdmin
+          ? 'super_admin'
+          : roles.includes('student')
+            ? 'student'
+            : roles.find((assignedRole) => assignedRole !== 'moderator' && assignedRole !== 'super_admin') ??
+              roles[0];
+        if (userRole) {
+          if (access.isSuperAdmin) localStorage.setItem(ACTIVE_ROLE_KEY, 'super_admin');
+          selectActiveRole(userRole);
+        }
         return { ok: true };
       }
 
       // Demo Mode Login
+      if (!collegeId) return { ok: false, error: 'Select your college before signing in to Demo Mode.' };
       const matched = state.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
       if (!matched) {
         return { ok: false, error: 'Account not found in Demo Mode. Register a new account or pick a demo persona.' };
@@ -792,7 +799,6 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const loginWithGoogle = useCallback(async (collegeId: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!collegeId) return { ok: false, error: 'Select your college before signing in.' };
     if (!supabase) {
       return { ok: false, error: 'Google sign-in requires a connected Supabase project.' };
     }
@@ -802,7 +808,10 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       options: {
         redirectTo: (() => {
           const redirect = new URL(supabaseAuthRedirectUrl || `${window.location.origin}/auth`);
-          redirect.searchParams.set('collegeId', collegeId);
+          redirect.searchParams.delete('collegeId');
+          redirect.searchParams.delete('platformAdmin');
+          if (collegeId) redirect.searchParams.set('collegeId', collegeId);
+          else redirect.searchParams.set('platformAdmin', '1');
           return redirect.toString();
         })(),
       },

@@ -35,6 +35,33 @@ import { AuthPage } from '@/pages/AuthPage';
 describe('AuthPage email registration', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    context.isDemoMode = false;
+  });
+
+  it('allows a pre-authorized Super Admin to sign in without selecting a college', async () => {
+    context.loginWithEmail.mockResolvedValue({ ok: true });
+
+    render(
+      <MemoryRouter>
+        <AuthPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByRole('textbox', { name: /Email Address/i }), {
+      target: { value: 'admin@campus.example' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Password$/i), {
+      target: { value: 'safe-password-123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Sign In to Campus OS/i }));
+
+    await waitFor(() => {
+      expect(context.loginWithEmail).toHaveBeenCalledWith(
+        'admin@campus.example',
+        'safe-password-123',
+        '',
+      );
+    });
   });
 
   it('keeps the user on sign-in and offers confirmation resend when email signup needs confirmation', async () => {

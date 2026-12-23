@@ -210,7 +210,10 @@ export const AuthPage: React.FC = () => {
     setError(null);
     setBusy(true);
     try {
-      if (!loginCollegeId) { setError('Select your college first.'); return; }
+      if (!loginCollegeId && isDemoMode) {
+        setError('Select your college first to sign in to Demo Mode.');
+        return;
+      }
       const result = await loginWithGoogle(loginCollegeId);
       if (!result.ok) setError(result.error ?? 'Google sign-in failed.');
     } catch {
@@ -289,7 +292,10 @@ export const AuthPage: React.FC = () => {
           setError(parsed.error.issues[0]?.message ?? 'Invalid credentials');
           return;
         }
-        if (!loginCollegeId) { setError('Select your college first.'); return; }
+        if (!loginCollegeId && isDemoMode) {
+          setError('Select your college first to sign in to Demo Mode.');
+          return;
+        }
         const res = await loginWithEmail(parsed.data.email, parsed.data.password, loginCollegeId);
         if (!res.ok) {
           setError(res.error ?? 'Sign in failed');
@@ -539,24 +545,37 @@ export const AuthPage: React.FC = () => {
           {mode === 'login' && (
             <div className="mb-5 space-y-4">
               <div>
-                <label htmlFor="loginCollege" className="mb-1 block text-xs font-semibold">Choose your college</label>
+                <label htmlFor="loginCollege" className="mb-1 block text-xs font-semibold">
+                  Choose your college{!isDemoMode && <span className="font-normal text-navy-400"> (optional for Super Admins)</span>}
+                </label>
                 <select
                   id="loginCollege"
                   value={loginCollegeId}
                   onChange={(event) => setLoginCollegeId(event.target.value)}
-                  disabled={busy || collegesLoading || loginColleges.length === 0}
-                  required
+                  disabled={busy || collegesLoading}
+                  required={isDemoMode}
                   className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber disabled:opacity-60 dark:border-ivory/15 dark:bg-navy-900"
                 >
-                  <option value="">{collegesLoading ? 'Loading affiliated colleges…' : 'Select your college'}</option>
+                  <option value="">{collegesLoading ? 'Loading affiliated colleges…' : 'Select your college or leave blank for Super Admin'}</option>
                   {loginColleges.map((college) => <option key={college.id} value={college.id}>{college.name}</option>)}
                 </select>
-                {!collegesLoading && loginColleges.length === 0 && <p className="mt-1 text-xs text-red-600">No active affiliated colleges are available.</p>}
+                <p className="mt-1 text-[11px] text-navy-400 dark:text-campusSlate-300">
+                  {isDemoMode
+                    ? 'Demo sign-in requires a college. Use a demo persona to explore each role.'
+                    : 'Campus accounts must choose their college. Leave this blank only for an account already granted the platform Super Admin role.'}
+                </p>
+                {!collegesLoading && loginColleges.length === 0 && (
+                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                    {isDemoMode
+                      ? 'No active affiliated colleges are available.'
+                      : 'No active colleges are configured. Only a pre-authorized Super Admin can sign in.'}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
-                disabled={busy || !loginCollegeId || collegesLoading}
+                disabled={busy || (isDemoMode && !loginCollegeId) || collegesLoading}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-navy/15 bg-ivory px-4 py-2.5 text-sm font-semibold transition hover:border-amber hover:bg-ivory-50 disabled:opacity-60 dark:border-ivory/15 dark:bg-navy-900"
               >
                 <Chrome className="h-4 w-4" aria-hidden="true" />
