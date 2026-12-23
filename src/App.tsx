@@ -32,6 +32,9 @@ const FoodExpressPage = lazy(() =>
 const TimetablePage = lazy(() =>
   import('@/modules/timetable/TimetablePage').then((m) => ({ default: m.TimetablePage })),
 );
+const AttendancePortalPage = lazy(() =>
+  import('@/modules/attendance/AttendancePortalPage').then((m) => ({ default: m.AttendancePortalPage })),
+);
 const EventsClubsPage = lazy(() =>
   import('@/modules/events/EventsClubsPage').then((m) => ({ default: m.EventsClubsPage })),
 );
@@ -104,6 +107,7 @@ export const App: React.FC = () => {
                 <Route path="/senior-connect" element={<SeniorConnectPage />} />
                 <Route path="/food-express" element={<FoodExpressPage />} />
                 <Route path="/timetable" element={<TimetablePage />} />
+                <Route path="/attendance" element={<AttendancePortalPage />} />
                 <Route path="/events" element={<EventsClubsPage />} />
                 <Route path="/internships" element={<InternshipsPage />} />
                 <Route path="/helpdesk" element={<HelpdeskPage />} />

@@ -25,6 +25,11 @@ import {
   verifyDeliveryPinAndComplete,
 } from '@/services/foodOrderService';
 import { runGlobalSearch } from '@/services/searchService';
+import {
+  distanceBetweenPointsMeters,
+  isPostLectureSurveyOpen,
+  type LectureAttendanceSession,
+} from '@/services/lectureAttendanceService';
 
 describe('Attendance Calculation Service', () => {
   it('computes subject-wise and overall attendance percentages accurately', () => {
@@ -42,6 +47,29 @@ describe('Attendance Calculation Service', () => {
   it('computes safe-to-miss buffer when above target', () => {
     expect(calculateSafeToMiss(9, 10, 75)).toBe(2);
     expect(calculateClassesNeeded(1, 3, 75)).toBe(5);
+  });
+});
+
+describe('Lecture Attendance Geofence & Survey Window', () => {
+  it('calculates campus distance in metres for server parity', () => {
+    expect(distanceBetweenPointsMeters(
+      { latitude: 0, longitude: 0 },
+      { latitude: 0, longitude: 0 },
+    )).toBe(0);
+    expect(distanceBetweenPointsMeters(
+      { latitude: 0, longitude: 0 },
+      { latitude: 0, longitude: 0.001 },
+    )).toBeGreaterThan(100);
+  });
+
+  it('opens enabled post-lecture feedback only after class and for 24 hours', () => {
+    const session = {
+      endsAt: '2026-12-23T10:00:00.000Z',
+      surveyEnabled: true,
+    } as LectureAttendanceSession;
+    expect(isPostLectureSurveyOpen(session, Date.parse('2026-12-23T09:59:59.000Z'))).toBe(false);
+    expect(isPostLectureSurveyOpen(session, Date.parse('2026-12-23T10:00:00.000Z'))).toBe(true);
+    expect(isPostLectureSurveyOpen(session, Date.parse('2026-12-24T10:00:01.000Z'))).toBe(false);
   });
 });
 

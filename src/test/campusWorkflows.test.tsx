@@ -1,12 +1,13 @@
 import React from 'react';
 import { describe, expect, it, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { CampusProvider, mapSupabaseRoleKeys, useCampus } from '@/app/CampusContext';
 import { AcademicHubPage } from '@/modules/academics/AcademicHubPage';
 import { AdministrationPage } from '@/modules/administration/AdministrationPage';
 import { ShareSpacePage } from '@/modules/sharespace/ShareSpacePage';
 import { HelpdeskPage } from '@/modules/helpdesk/HelpdeskPage';
+import { AttendancePortalPage } from '@/modules/attendance/AttendancePortalPage';
 import { AuthPage } from '@/pages/AuthPage';
 import { hasCampusAccess } from '@/lib/utils';
 
@@ -32,6 +33,7 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
 
   it('loads only recognized Supabase roles and defaults to student when none exist', () => {
     expect(mapSupabaseRoleKeys(['super_admin', 'unknown_role', 'super_admin'])).toEqual(['super_admin']);
+    expect(mapSupabaseRoleKeys(['hod'])).toEqual(['hod']);
     expect(mapSupabaseRoleKeys([])).toEqual(['student']);
   });
 
@@ -95,6 +97,27 @@ describe('Campus OS Role & Workflow Integration Tests', () => {
       </Wrapper>,
     );
     expect(screen.getByText(/403 — Administration Access Denied/i)).toBeInTheDocument();
+  });
+
+  it('shows lecture self-service to students and session controls to faculty', () => {
+    render(
+      <Wrapper>
+        <AttendancePortalPage />
+      </Wrapper>,
+    );
+    expect(screen.getByText(/Your lecture check-ins/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Create lecture session/i)).not.toBeInTheDocument();
+
+    cleanup();
+    localStorage.setItem('campus_os_active_user_v1', 'usr_faculty');
+    localStorage.setItem('campus_os_active_role_v1', 'faculty');
+    render(
+      <Wrapper>
+        <AttendancePortalPage />
+      </Wrapper>,
+    );
+    expect(screen.getByText(/Create lecture session/i)).toBeInTheDocument();
+    expect(screen.getByText(/Section reports/i)).toBeInTheDocument();
   });
 
   it('prevents newly registered user from auto-verifying or self-granting privileged roles', async () => {

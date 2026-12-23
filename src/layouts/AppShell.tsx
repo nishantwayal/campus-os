@@ -6,6 +6,7 @@ import {
   Briefcase,
   CalendarClock,
   CalendarDays,
+  ClipboardCheck,
   Compass,
   GraduationCap,
   Home,
@@ -39,6 +40,7 @@ const NAV_ITEMS = [
   { to: '/senior-connect', label: 'Senior Connect', icon: GraduationCap },
   { to: '/food-express', label: 'Food Express', icon: UtensilsCrossed },
   { to: '/timetable', label: 'Attendance & Timetable', icon: CalendarClock },
+  { to: '/attendance', label: 'Lecture Attendance', icon: ClipboardCheck },
   { to: '/events', label: 'Events & Clubs', icon: CalendarDays },
   { to: '/internships', label: 'Internships', icon: Briefcase },
   { to: '/helpdesk', label: 'Campus Helpdesk', icon: LifeBuoy },
@@ -78,15 +80,16 @@ export const AppShell: React.FC = () => {
     : false;
   const roleRoutes: Record<string, string[]> = {
     senior: ['/', '/senior-connect', '/community', '/events', '/internships', '/helpdesk', '/profile'],
-    faculty: ['/', '/academics', '/timetable', '/events', '/helpdesk', '/profile'],
+    faculty: ['/', '/academics', '/timetable', '/attendance', '/events', '/helpdesk', '/profile'],
     class_representative: ['/', '/academics', '/timetable', '/community', '/helpdesk', '/profile'],
     club_coordinator: ['/', '/events', '/community', '/helpdesk', '/profile'],
     canteen_owner: ['/', '/food-express', '/helpdesk', '/profile'],
     canteen_employee: ['/', '/food-express', '/helpdesk', '/profile'],
     delivery_employee: ['/', '/food-express', '/helpdesk', '/profile'],
-    principal: ['/', '/academics', '/timetable', '/events', '/helpdesk', '/profile'],
+    hod: ['/', '/academics', '/timetable', '/attendance', '/events', '/helpdesk', '/profile'],
+    principal: ['/', '/academics', '/timetable', '/attendance', '/events', '/helpdesk', '/profile'],
     moderator: ['/', '/community', '/helpdesk', '/profile'],
-    super_admin: ['/', '/academics', '/helpdesk', '/profile'],
+    super_admin: ['/', '/academics', '/attendance', '/helpdesk', '/profile'],
   };
   const visibleNavItems = activeRole === 'student'
     ? NAV_ITEMS

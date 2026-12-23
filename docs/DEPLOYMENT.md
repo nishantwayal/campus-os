@@ -7,6 +7,7 @@
    - `supabase/migrations/001_initial_schema.sql` — All PostgreSQL tables, UUID primary keys, foreign keys, constraints, and indexes.
    - `supabase/migrations/002_rls_policies.sql` — Row Level Security (RLS) enabling strict `college_id` tenant isolation, verified membership checks, and database-enforced role authorization.
    - `supabase/migrations/003_storage_and_rpcs.sql` — Private storage buckets (`academic-resources`, `assignment-submissions`, `sharespace-images`, `helpdesk-attachments`), backend-enforced `transition_food_order` RPC, and `verify_delivery_pin` RPC.
+   - `supabase/migrations/007_hierarchical_attendance_feedback.sql` — HOD branch scope, campus geofence settings, lecture check-ins, identity-bound surveys, reporting policies, and server-side validation RPCs.
 3. Run `supabase/seed.sql` to populate roles, NMIET (`col_nmiet`), branches, semesters, First-Year divisions `A`–`P`, and approved campus delivery locations.
 
 ## 2. Authentication Providers
@@ -38,9 +39,17 @@
    - `VITE_APP_NAME=Campus OS`
    - `VITE_DEFAULT_COLLEGE_SLUG=nmiet`
 
-## 5. Security Checklist Before Launch
+## 5. Lecture Attendance Geofence
+
+- Apply migration `007_hierarchical_attendance_feedback.sql` after migrations `001`–`006`.
+- Sign in as Super Admin and set the campus latitude, longitude, and radius in **Lecture Attendance**. The default radius is 100 metres; supported values are 25–2,000 metres.
+- The server snapshots the geofence when a lecture is created and calculates check-in distance. Raw student coordinates are not stored; only distance and reported accuracy are retained.
+- Browser GPS discourages ordinary proxy check-ins but cannot guarantee resistance to spoofing. High-assurance assessments should use managed devices or additional on-campus controls.
+
+## 6. Security Checklist Before Launch
 
 - Verify RLS is enabled on every table (`002_rls_policies.sql`).
 - Confirm only trusted Super Admins have `super_admin` rows in `public.user_roles`.
 - Confirm storage buckets are private and accessed only via authenticated signed URLs.
 - Import and verify the official NMIET Divisions A–P timetable via the Timetable JSON digitizer using a verified Faculty or Super Admin account.
+- Configure and verify the campus geofence before enabling lecture attendance.
