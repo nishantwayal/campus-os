@@ -751,17 +751,18 @@ export const AuthPage: React.FC = () => {
                         </select>
                       </div>
                       <div>
-                        <label htmlFor="studentBatch" className="mb-1 block text-xs font-semibold">Batch</label>
-                        <select
+                        <label htmlFor="studentBatch" className="mb-1 block text-xs font-semibold">Batch (auto from roll no.)</label>
+                        <input
                           id="studentBatch"
-                          value={studentBatch}
-                          onChange={(e) => setStudentBatch(e.target.value as typeof studentBatch)}
-                          className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm dark:border-ivory/15 dark:bg-navy-900"
-                        >
-                          <option value="1">Batch 1</option>
-                          <option value="2">Batch 2</option>
-                          <option value="3">Batch 3</option>
-                        </select>
+                          type="text"
+                          readOnly
+                          value={
+                            getBatchFromRollNumber(enrollmentNo)
+                              ? `Batch ${getBatchFromRollNumber(enrollmentNo)}`
+                              : 'Auto-set from roll no.'
+                          }
+                          className="w-full cursor-default rounded-xl border border-navy/10 bg-navy/5 px-3.5 py-2.5 text-sm font-medium text-navy-600 outline-none dark:border-ivory/10 dark:bg-navy-800/60 dark:text-campusSlate-200"
+                        />
                       </div>
                       <div>
                         <label htmlFor="enrollmentNo" className="mb-1 block text-xs font-semibold">Student Roll Number</label>
