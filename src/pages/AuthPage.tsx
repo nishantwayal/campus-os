@@ -6,6 +6,7 @@ import { useCampus } from '@/app/CampusContext';
 import { supabase } from '@/lib/supabase';
 import { Badge, Campus3DEmblem, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { formatRoleLabel } from '@/lib/utils';
+import { getBatchFromRollNumber } from '@/lib/batchUtils';
 import type { UserRole } from '@/types/campus';
 
 const loginSchema = z.object({
@@ -768,8 +769,15 @@ export const AuthPage: React.FC = () => {
                           id="enrollmentNo"
                           type="text"
                           value={enrollmentNo}
-                          onChange={(e) => setEnrollmentNo(e.target.value)}
-                          placeholder="e.g. NMIET-FE-2026-041"
+                          onChange={(e) => {
+                            const nextValue = e.target.value;
+                            setEnrollmentNo(nextValue);
+                            const derivedBatch = getBatchFromRollNumber(nextValue);
+                            if (derivedBatch !== null) {
+                              setStudentBatch(String(derivedBatch) as '1' | '2' | '3');
+                            }
+                          }}
+                          placeholder="e.g. FY26CEA01 or 41"
                           autoComplete="off"
                           className="w-full rounded-xl border border-navy/15 bg-ivory px-3.5 py-2.5 text-sm outline-none focus:border-amber dark:border-ivory/15 dark:bg-navy-900"
                           required

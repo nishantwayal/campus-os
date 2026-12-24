@@ -13,6 +13,7 @@ import {
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { RoleDashboardPage } from '@/modules/dashboard/RoleDashboardPage';
+import { FeDirectoryPanel } from '@/modules/administration/FeDirectoryPanel';
 import { supabase } from '@/lib/supabase';
 import { formatRelativeTime, formatRoleLabel, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import type { UserRole, VerificationStatus } from '@/types/campus';
@@ -48,7 +49,7 @@ export const AdministrationPage: React.FC = () => {
   const isSuperAdmin = currentUser ? hasAnyRole(currentUser.roles, ['super_admin']) : false;
   const isModerator = currentUser ? hasAnyRole(currentUser.roles, ['moderator', 'super_admin']) : false;
 
-  const [tab, setTab] = useState<'verifications' | 'users' | 'colleges' | 'moderation' | 'audit' | 'previews'>('verifications');
+  const [tab, setTab] = useState<'verifications' | 'users' | 'colleges' | 'moderation' | 'audit' | 'previews' | 'directory'>('verifications');
   const [colName, setColName] = useState('');
   const [colShort, setColShort] = useState('');
   const [colCity, setColCity] = useState('');
@@ -112,6 +113,7 @@ export const AdministrationPage: React.FC = () => {
           {[
             { id: 'verifications', label: `Verifications (${state.verificationRequests.filter((r) => r.status === 'verification_pending').length})` },
             { id: 'users', label: 'Users & Roles' },
+            { id: 'directory', label: 'FE Roster & Directory' },
             ...(isSuperAdmin ? [{ id: 'colleges', label: 'Colleges' }] : []),
             ...(isSuperAdmin ? [{ id: 'previews', label: 'Workspace Previews' }] : []),
             { id: 'moderation', label: `Reports (${reportedPosts.length + reportedListings.length + reportedResources.length})` },
@@ -454,6 +456,9 @@ export const AdministrationPage: React.FC = () => {
           )}
         </SurfaceCard>
       )}
+
+      {/* FE ROSTER & DIRECTORY */}
+      {tab === 'directory' && <FeDirectoryPanel />}
 
       {/* AUDIT LOGS */}
       {tab === 'audit' && (

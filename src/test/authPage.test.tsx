@@ -102,7 +102,7 @@ describe('AuthPage email registration', () => {
       requestedRole: 'student',
       enrollmentNo: 'NMIET-FE-2026-041',
       academicYear: 1,
-      batch: '1',
+      batch: '2',
     }));
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Confirm your email to finish creating your account.',
