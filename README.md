@@ -11,7 +11,7 @@ Initial launch institution: **NMIET (Nutan Maharashtra Institute of Engineering 
 1. **Multi-College Auth, Onboarding & Verification**:
    - Applicants choose their position as the first signup step and only see relevant fields. Students provide roll number, academic year, semester, section, and batch; non-students submit role-specific details and wait for Super Admin approval without student access.
    - Super Admins approve role requests and can preview each role's landing dashboard. Role approval grants access only after the account signs in again.
-   - Database-backed RBAC across 11 roles: `student`, `senior`, `faculty`, `class_representative`, `club_coordinator`, `canteen_owner`, `canteen_employee`, `delivery_employee`, `moderator`, `principal`, `super_admin`.
+   - Database-backed RBAC across 12 roles: `student`, `senior`, `faculty`, `class_representative`, `club_coordinator`, `canteen_owner`, `canteen_employee`, `delivery_employee`, `moderator`, `hod`, `principal`, `super_admin`.
 2. **Home Dashboard**:
    - Personalized welcome, college & branch/division summary, 4 quick actions (`Find Notes`, `Order Food`, `Share Resource`, `Ask Community`), attendance snapshot, timetable preview, active Food Express order, deadlines, notes, events, and ShareSpace highlights.
 3. **Academic Hub (`College → Branch → Semester → Division → Subject`)**:
@@ -21,6 +21,7 @@ Initial launch institution: **NMIET (Nutan Maharashtra Institute of Engineering 
 4. **Attendance & Timetable**:
    - Supports NMIET First-Year Divisions **A–P** and timetable filtering by section and batches **1–3**, without fabricating unverified timings or faculty names.
    - Includes an import-ready JSON Timetable Digitizer so verified faculty/CRs/admins can import official timetables.
+   - The **Lecture Attendance Portal** provides faculty-created lecture sessions, server-checked browser geofencing, and identity-bound post-lecture feedback surveys. Faculty can enable surveys, make them mandatory, and view section reports; HODs see their assigned branch, Principals see their college, and Super Admins have cross-college visibility.
 5. **ShareSpace**:
    - Peer resource marketplace (`Books`, `Engineering calculators`, `Tools`, `Lab equipment`, `Project components`, `Electronics`, `Stationery`, `Sports equipment`, `Other useful resources`) supporting free sharing, borrowing, paid renting, selling, and wanted listings, booking requests, pickup/return tracking, offline payment status tracking, and owner chat.
 6. **Student Community**:
@@ -46,9 +47,10 @@ Copy `.env.example` to `.env`:
 ```bash
 cp .env.example .env
 ```
-- **Without Supabase credentials**: Campus OS automatically runs in a clearly labelled **Demo Mode** backed by `localStorage` and local sample data, with instant switching across all demo personas (Student, Verified Senior, Faculty, Class Representative, Canteen Owner, Delivery Employee, Moderator, Super Admin, and an isolated second-college tenant `PIED`).
+- **Without Supabase credentials**: Campus OS automatically runs in a clearly labelled **Demo Mode** backed by `localStorage` and local sample data, with instant switching across all demo personas (Student, Verified Senior, Faculty, HOD, Class Representative, Canteen Owner, Delivery Employee, Moderator, Super Admin, and an isolated second-college tenant `PIED`).
 - **With Supabase credentials**: Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env` and apply the migrations in `supabase/migrations/`.
-- Apply migrations `004_role_workspaces_and_timetable_batches.sql` through `006_role_specific_signup_details.sql` for role workspaces, approval requests, and role-specific signup details.
+- Apply migrations `004_role_workspaces_and_timetable_batches.sql` through `007_hierarchical_attendance_feedback.sql` for role workspaces, approval requests, role-specific signup details, and lecture attendance/feedback.
+- A Super Admin must set the campus latitude, longitude, and geofence radius (default 100 m) in the Lecture Attendance portal before faculty can create sessions. Browser geolocation discourages ordinary proxy check-ins but cannot prevent sophisticated GPS spoofing.
 
 ### 3. Run Development Server, Typecheck, Tests & Production Build
 ```bash
@@ -69,15 +71,15 @@ src/
   data/           # Clearly labelled demo seed dataset
   layouts/        # Desktop sidebar, top search/notifications, mobile bottom nav
   lib/            # Supabase client, file upload validation, utilities
-  modules/        # Dashboard, Academics, ShareSpace, Community, Senior Connect,
+  modules/        # Dashboard, Academics, Attendance, ShareSpace, Community, Senior Connect,
                   # Food Express, Timetable, Events, Opportunities, Helpdesk, Admin
   pages/          # AuthPage, ProfilePage
-  services/       # Attendance math, Food order state machine, Global search
+  services/       # Attendance math/location, Food order state machine, Global search
   styles/         # Tailwind & CSS theme tokens (#17243A, #F5F3EE, #E68B48, #3D806B, #8B9BB4)
   test/           # Vitest unit & integration tests
   types/          # Strict TypeScript domain models
 supabase/
-  migrations/     # 001_initial_schema.sql, 002_rls_policies.sql, 003_storage_and_rpcs.sql
+  migrations/     # SQL schema, RLS policies, storage/RPCs, and hierarchical attendance/feedback
   functions/      # Edge function: verify-payment (server-side signature verification)
   seed.sql        # NMIET initial college, branches, semesters, FE divisions A-P
 docs/

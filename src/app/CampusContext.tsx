@@ -40,6 +40,7 @@ import {
   recordDeliveryPaymentCollection,
   verifyDeliveryPinAndComplete,
 } from '@/services/foodOrderService';
+import { validateLoginAccess } from '@/services/authAccessService';
 import type {
   AcademicHoliday,
   AcademicResource,
@@ -125,6 +126,12 @@ const STORAGE_KEY = 'campus_os_state_v1';
 const AUTH_USER_KEY = 'campus_os_active_user_v1';
 const ACTIVE_ROLE_KEY = 'campus_os_active_role_v1';
 const THEME_KEY = 'campus_os_theme_v1';
+const clearAuthContextParams = () => {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('collegeId');
+  url.searchParams.delete('platformAdmin');
+  window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+};
 const USER_ROLE_KEYS: UserRole[] = [
   'student',
   'senior',
@@ -135,6 +142,7 @@ const USER_ROLE_KEYS: UserRole[] = [
   'canteen_employee',
   'delivery_employee',
   'moderator',
+  'hod',
   'principal',
   'super_admin',
 ];
@@ -308,7 +316,7 @@ interface CampusContextValue {
   markAllNotificationsRead: () => void;
   createCollege: (input: Omit<College, 'id' | 'isActive'>) => void;
   updateCollegeThreshold: (collegeId: string, threshold: number) => void;
-  assignUserRole: (userId: string, role: UserRole) => void;
+  assignUserRole: (userId: string, role: UserRole, branchId?: string) => void;
   revokeUserRole: (userId: string, role: UserRole) => void;
   updateUserVerificationStatus: (userId: string, status: VerificationStatus) => void;
 }
@@ -468,7 +476,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const { data: roleRows, error: roleError } = await supabase
       .from('user_roles')
-      .select('role_key')
+      .select('college_id,role_key,branch_id')
       .eq('user_id', user.id);
     const { data: membershipRows } = await supabase
       .from('college_memberships')
@@ -539,6 +547,9 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       verificationStatus: (membership?.verification_status as VerificationStatus | undefined)
         ?? (mappedRequests[0]?.status === 'verification_pending' ? 'verification_pending' : 'unverified'),
       roles,
+      departmentBranchId: roleRows?.find(
+        (row) => row.role_key === 'hod' && row.college_id === membership?.college_id,
+      )?.branch_id ?? null,
       createdAt: user.created_at || new Date().toISOString(),
     };
 
@@ -551,6 +562,59 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       users: [profile, ...prev.users.filter((existing) => existing.id !== user.id)],
     }));
     if (roles.includes('super_admin')) {
+      const [profileResult, membershipResult, userRoleResult] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('id,email,full_name,avatar_url,bio,enrollment_no,graduation_year,active_college_id,created_at')
+          .order('full_name')
+          .limit(1000),
+        supabase
+          .from('college_memberships')
+          .select('user_id,college_id,branch_id,semester_id,division_id,verification_status')
+          .limit(1000),
+        supabase
+          .from('user_roles')
+          .select('user_id,college_id,role_key,branch_id')
+          .limit(1000),
+      ]);
+      const adminLoadError = profileResult.error ?? membershipResult.error ?? userRoleResult.error;
+      if (adminLoadError) {
+        pushToast({ type: 'error', title: 'Could not load campus users', description: adminLoadError.message });
+      } else {
+        const adminUsers: UserProfile[] = (profileResult.data ?? []).map((row) => {
+          const membership = (membershipResult.data ?? []).find(
+            (candidate) => candidate.user_id === row.id && candidate.college_id === row.active_college_id,
+          );
+          const userRoles = (userRoleResult.data ?? [])
+            .filter((candidate) => candidate.user_id === row.id)
+            .map((candidate) => candidate.role_key)
+            .filter(isUserRoleKey);
+          return {
+            id: row.id,
+            email: row.email,
+            fullName: row.full_name,
+            avatarUrl: row.avatar_url ?? undefined,
+            bio: row.bio ?? undefined,
+            enrollmentNo: row.enrollment_no ?? undefined,
+            graduationYear: row.graduation_year ?? undefined,
+            collegeId: row.active_college_id,
+            branchId: membership?.branch_id ?? null,
+            semesterId: membership?.semester_id ?? null,
+            divisionId: membership?.division_id ?? null,
+            verificationStatus: (membership?.verification_status as VerificationStatus | undefined) ?? 'unverified',
+            roles: userRoles,
+            departmentBranchId: userRoleResult.data?.find(
+              (candidate) =>
+                candidate.user_id === row.id &&
+                candidate.college_id === row.active_college_id &&
+                candidate.role_key === 'hod',
+            )?.branch_id ?? null,
+            createdAt: row.created_at,
+          };
+        });
+        setState((prev) => ({ ...prev, users: adminUsers }));
+      }
+
       const { data: pendingRows, error: pendingError } = await supabase
         .from('verification_requests')
         .select('id,user_id,college_id,branch_id,semester_id,division_id,requested_role,document_ref,status,review_notes,reviewed_at,created_at,profiles(full_name,email)')
@@ -592,7 +656,8 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [pushToast]);
 
   useEffect(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     let active = true;
     let validatedSessionId: string | null = null;
     const syncValidatedSession = async (user: SupabaseUser | null) => {
@@ -606,49 +671,49 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       const params = new URLSearchParams(window.location.search);
       const requestedCollegeId = params.get('collegeId');
-      if (requestedCollegeId) {
-        const [{ data: membership, error: membershipError }, { data: college, error: collegeError }] = await Promise.all([
-          supabase!
-            .from('college_memberships')
-            .select('college_id')
-            .eq('user_id', user.id)
-            .eq('college_id', requestedCollegeId)
-            .maybeSingle(),
-          supabase!
-            .from('colleges')
-            .select('id')
-            .eq('id', requestedCollegeId)
-            .eq('is_active', true)
-            .maybeSingle(),
-        ]);
+      const platformAdminLogin = params.get('platformAdmin') === '1';
+      if (requestedCollegeId || platformAdminLogin) {
+        const access = await validateLoginAccess(
+          client,
+          user.id,
+          requestedCollegeId,
+          platformAdminLogin,
+        );
         if (!active) return;
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
-        if (membershipError || collegeError || !membership || !college) {
+
+        if (!access.ok) {
           validatedSessionId = null;
-          await supabase!.auth.signOut();
+          clearAuthContextParams();
+          await client.auth.signOut();
           if (active) {
             setCurrentUserId(null);
             pushToast({
               type: 'error',
-              title: 'College verification failed',
-              description: 'This Google account is not linked to the selected active college. Please choose the correct college and try again.',
+              title: platformAdminLogin ? 'Super Admin access required' : 'Sign-in verification failed',
+              description: access.error,
             });
           }
           return;
+        }
+
+        clearAuthContextParams();
+        if (access.isSuperAdmin) {
+          localStorage.setItem(ACTIVE_ROLE_KEY, 'super_admin');
+          setActiveRole('super_admin');
         }
       }
       validatedSessionId = user.id;
       await syncSupabaseUser(user);
     };
 
-    supabase.auth.getSession().then(async ({ data, error }) => {
+    client.auth.getSession().then(async ({ data, error }) => {
       if (!active) return;
       if (!error) await syncValidatedSession(data.session?.user ?? null);
       if (active) setIsAuthReady(true);
     }).catch(() => {
       if (active) setIsAuthReady(true);
     });
-    const { data: subscription } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: subscription } = client.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true);
       if (event === 'SIGNED_OUT') setIsPasswordRecovery(false);
       setTimeout(() => {
@@ -664,16 +729,16 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // --- Auth & Onboarding ---
   const loginWithEmail = useCallback(
     async (email: string, password: string, collegeId: string): Promise<{ ok: boolean; error?: string }> => {
-      if (!collegeId) return { ok: false, error: 'Select your college before signing in.' };
       if (supabase) {
         const loginUrl = new URL(window.location.href);
-        loginUrl.searchParams.set('collegeId', collegeId);
+        loginUrl.searchParams.delete('collegeId');
+        loginUrl.searchParams.delete('platformAdmin');
+        if (collegeId) loginUrl.searchParams.set('collegeId', collegeId);
+        else loginUrl.searchParams.set('platformAdmin', '1');
         window.history.replaceState({}, document.title, loginUrl.pathname + loginUrl.search + loginUrl.hash);
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) {
-          const failedLoginUrl = new URL(window.location.href);
-          failedLoginUrl.searchParams.delete('collegeId');
-          window.history.replaceState({}, document.title, failedLoginUrl.pathname + failedLoginUrl.search + failedLoginUrl.hash);
+          clearAuthContextParams();
           if (error.code === 'email_not_confirmed') {
             return { ok: false, error: 'Confirm your email address using the link in your inbox before signing in.' };
           }
@@ -685,36 +750,35 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           }
           return { ok: false, error: error.message };
         }
-        const { data: membership, error: membershipError } = await supabase
-          .from('college_memberships')
-          .select('college_id')
-          .eq('user_id', data.user.id)
-          .eq('college_id', collegeId)
-          .maybeSingle();
-        if (membershipError || !membership) {
+
+        const access = await validateLoginAccess(supabase, data.user.id, collegeId || null, !collegeId);
+        if (!access.ok) {
           await supabase.auth.signOut();
-          return { ok: false, error: 'This account is not registered with the selected college. Choose the college linked to your account.' };
+          clearAuthContextParams();
+          return { ok: false, error: access.error };
         }
-        const { data: college, error: collegeError } = await supabase
-          .from('colleges')
-          .select('id')
-          .eq('id', collegeId)
-          .eq('is_active', true)
-          .maybeSingle();
-        if (collegeError || !college) {
-          await supabase.auth.signOut();
-          return { ok: false, error: 'This college is not currently available for sign-in.' };
-        }
+
         const roles = await syncSupabaseUser(data.user);
-        const userRole = roles.includes('student')
-          ? 'student'
-          : roles.find((assignedRole) => assignedRole !== 'moderator' && assignedRole !== 'super_admin') ??
-            roles[0];
-        if (userRole) selectActiveRole(userRole);
+        if (access.isSuperAdmin && !roles.includes('super_admin')) {
+          await supabase.auth.signOut();
+          clearAuthContextParams();
+          return { ok: false, error: 'Could not confirm Super Admin access. Contact your platform administrator.' };
+        }
+        const userRole = access.isSuperAdmin
+          ? 'super_admin'
+          : roles.includes('student')
+            ? 'student'
+            : roles.find((assignedRole) => assignedRole !== 'moderator' && assignedRole !== 'super_admin') ??
+              roles[0];
+        if (userRole) {
+          if (access.isSuperAdmin) localStorage.setItem(ACTIVE_ROLE_KEY, 'super_admin');
+          selectActiveRole(userRole);
+        }
         return { ok: true };
       }
 
       // Demo Mode Login
+      if (!collegeId) return { ok: false, error: 'Select your college before signing in to Demo Mode.' };
       const matched = state.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
       if (!matched) {
         return { ok: false, error: 'Account not found in Demo Mode. Register a new account or pick a demo persona.' };
@@ -735,7 +799,6 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const loginWithGoogle = useCallback(async (collegeId: string): Promise<{ ok: boolean; error?: string }> => {
-    if (!collegeId) return { ok: false, error: 'Select your college before signing in.' };
     if (!supabase) {
       return { ok: false, error: 'Google sign-in requires a connected Supabase project.' };
     }
@@ -745,7 +808,10 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       options: {
         redirectTo: (() => {
           const redirect = new URL(supabaseAuthRedirectUrl || `${window.location.origin}/auth`);
-          redirect.searchParams.set('collegeId', collegeId);
+          redirect.searchParams.delete('collegeId');
+          redirect.searchParams.delete('platformAdmin');
+          if (collegeId) redirect.searchParams.set('collegeId', collegeId);
+          else redirect.searchParams.set('platformAdmin', '1');
           return redirect.toString();
         })(),
       },
@@ -2046,26 +2112,88 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   );
 
   const assignUserRole = useCallback(
-    (userId: string, role: UserRole) => {
+    (userId: string, role: UserRole, branchId?: string) => {
       if (!currentUser || !hasAnyRole(currentUser.roles, ['super_admin'])) {
         pushToast({ type: 'error', title: 'Only Super Admin can assign roles.' });
+        return;
+      }
+      const targetUser = state.users.find((user) => user.id === userId);
+      if (supabase && targetUser?.collegeId) {
+        void supabase.rpc('manage_college_role', {
+          p_user_id: userId,
+          p_college_id: targetUser.collegeId,
+          p_role_key: role,
+          p_grant: true,
+          p_branch_id: branchId ?? targetUser.departmentBranchId ?? targetUser.branchId ?? null,
+        }).then(({ error }) => {
+          if (error) {
+            pushToast({ type: 'error', title: 'Could not grant role', description: error.message });
+            return;
+          }
+          setState((prev) => ({
+            ...prev,
+            users: prev.users.map((user) =>
+              user.id === userId && !user.roles.includes(role)
+                ? {
+                    ...user,
+                    roles: [...user.roles, role],
+                    departmentBranchId: role === 'hod'
+                      ? branchId ?? targetUser.departmentBranchId ?? targetUser.branchId
+                      : user.departmentBranchId,
+                  }
+                : user,
+            ),
+          }));
+          appendAuditLog('ROLE_GRANTED', 'user', userId, `Granted role ${role}`);
+          pushToast({ type: 'success', title: `Role ${role} granted` });
+        });
+        return;
+      }
+      if (supabase) {
+        pushToast({ type: 'error', title: 'Could not grant role', description: 'The target user must belong to a college before a role can be assigned.' });
         return;
       }
       setState((prev) => ({
         ...prev,
         users: prev.users.map((u) =>
-          u.id === userId && !u.roles.includes(role) ? { ...u, roles: [...u.roles, role] } : u,
+          u.id === userId && !u.roles.includes(role)
+            ? { ...u, roles: [...u.roles, role], departmentBranchId: role === 'hod' ? branchId ?? u.departmentBranchId : u.departmentBranchId }
+            : u,
         ),
       }));
       appendAuditLog('ROLE_GRANTED', 'user', userId, `Granted role ${role}`);
       pushToast({ type: 'success', title: `Role ${role} granted` });
     },
-    [appendAuditLog, currentUser, pushToast],
+    [appendAuditLog, currentUser, pushToast, state.users],
   );
 
   const revokeUserRole = useCallback(
     (userId: string, role: UserRole) => {
       if (!currentUser || !hasAnyRole(currentUser.roles, ['super_admin'])) return;
+      const targetUser = state.users.find((user) => user.id === userId);
+      if (supabase && targetUser?.collegeId) {
+        void supabase.rpc('manage_college_role', {
+          p_user_id: userId,
+          p_college_id: targetUser.collegeId,
+          p_role_key: role,
+          p_grant: false,
+        }).then(({ error }) => {
+          if (error) {
+            pushToast({ type: 'error', title: 'Could not revoke role', description: error.message });
+            return;
+          }
+          setState((prev) => ({
+            ...prev,
+            users: prev.users.map((user) =>
+              user.id === userId ? { ...user, roles: user.roles.filter((item) => item !== role) } : user,
+            ),
+          }));
+          appendAuditLog('ROLE_REVOKED', 'user', userId, `Revoked role ${role}`);
+          pushToast({ type: 'info', title: `Role ${role} revoked` });
+        });
+        return;
+      }
+      if (supabase) return;
       setState((prev) => ({
         ...prev,
         users: prev.users.map((u) =>
@@ -2075,7 +2203,7 @@ export const CampusProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       appendAuditLog('ROLE_REVOKED', 'user', userId, `Revoked role ${role}`);
       pushToast({ type: 'info', title: `Role ${role} revoked` });
     },
-    [appendAuditLog, currentUser, pushToast],
+    [appendAuditLog, currentUser, pushToast, state.users],
   );
 
   const updateUserVerificationStatus = useCallback(

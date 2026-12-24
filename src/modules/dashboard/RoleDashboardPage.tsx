@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpen, CalendarClock, CalendarDays, GraduationCap, LifeBuoy, Package, ShieldCheck, UtensilsCrossed, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarClock, CalendarDays, ClipboardCheck, GraduationCap, LifeBuoy, Package, ShieldCheck, UtensilsCrossed, Users } from 'lucide-react';
 import { useCampus } from '@/app/CampusContext';
 import { PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { formatRoleLabel } from '@/lib/utils';
@@ -22,6 +22,7 @@ const WORKSPACE_LINKS: Partial<Record<UserRole, { label: string; description: st
   ],
   faculty: [
     { label: 'Academic Hub', description: 'Manage assignments, submissions, and learning resources.', route: '/academics', icon: BookOpen },
+    { label: 'Lecture attendance', description: 'Take geo-verified attendance and manage post-lecture surveys by section.', route: '/attendance', icon: ClipboardCheck },
     { label: 'Class timetable', description: 'View and import section schedules.', route: '/timetable', icon: CalendarClock },
     { label: 'Campus helpdesk', description: 'Follow campus issues and requests.', route: '/helpdesk', icon: LifeBuoy },
   ],
@@ -52,13 +53,20 @@ const WORKSPACE_LINKS: Partial<Record<UserRole, { label: string; description: st
     { label: 'Campus helpdesk', description: 'Review campus support requests.', route: '/helpdesk', icon: LifeBuoy },
   ],
   principal: [
+    { label: 'Attendance reports', description: 'Review lecture attendance and feedback across your college.', route: '/attendance', icon: ClipboardCheck },
     { label: 'Academic overview', description: 'Review academic activity and campus resources.', route: '/academics', icon: BookOpen },
     { label: 'Timetables', description: 'Review schedules by section and batch.', route: '/timetable', icon: CalendarClock },
     { label: 'Campus events', description: 'Review events and student activities.', route: '/events', icon: CalendarDays },
     { label: 'Campus helpdesk', description: 'Follow campus service issues.', route: '/helpdesk', icon: LifeBuoy },
   ],
+  hod: [
+    { label: 'Department attendance', description: 'Review section attendance and lecture feedback reports.', route: '/attendance', icon: ClipboardCheck },
+    { label: 'Academic overview', description: 'Review department activity and learning resources.', route: '/academics', icon: BookOpen },
+    { label: 'Class timetable', description: 'Review schedules by section and batch.', route: '/timetable', icon: CalendarClock },
+  ],
   super_admin: [
     { label: 'Administration', description: 'Manage campus verification, roles, and governance.', route: '/admin', icon: ShieldCheck },
+    { label: 'Attendance governance', description: 'Configure campus geofences and review university-wide reports.', route: '/attendance', icon: ClipboardCheck },
     { label: 'Academic Hub', description: 'Review campus academics and resources.', route: '/academics', icon: BookOpen },
     { label: 'Campus helpdesk', description: 'Follow campus support requests.', route: '/helpdesk', icon: LifeBuoy },
   ],

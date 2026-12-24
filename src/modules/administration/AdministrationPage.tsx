@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
   Check,
@@ -13,6 +13,7 @@ import {
 import { useCampus } from '@/app/CampusContext';
 import { Badge, EmptyState, PageTransition, SurfaceCard } from '@/components/ui/MotionPrimitives';
 import { RoleDashboardPage } from '@/modules/dashboard/RoleDashboardPage';
+import { supabase } from '@/lib/supabase';
 import { formatRelativeTime, formatRoleLabel, hasAnyRole, hasCampusAccess } from '@/lib/utils';
 import type { UserRole, VerificationStatus } from '@/types/campus';
 
@@ -26,6 +27,7 @@ const ALL_ROLES: UserRole[] = [
   'canteen_employee',
   'delivery_employee',
   'moderator',
+  'hod',
   'principal',
   'super_admin',
 ];
@@ -34,6 +36,7 @@ export const AdministrationPage: React.FC = () => {
   const {
     currentUser,
     state,
+    pushToast,
     reviewVerificationRequest,
     createCollege,
     updateCollegeThreshold,
@@ -52,7 +55,33 @@ export const AdministrationPage: React.FC = () => {
   const [colState, setColState] = useState('Maharashtra');
   const [colDomain, setColDomain] = useState('');
   const [selectedRoleMap, setSelectedRoleMap] = useState<Record<string, UserRole>>({});
+  const [selectedDepartmentMap, setSelectedDepartmentMap] = useState<Record<string, string>>({});
+  const [roleBranches, setRoleBranches] = useState(state.branches);
   const [previewRole, setPreviewRole] = useState<UserRole>('student');
+
+  useEffect(() => {
+    if (!supabase || !isSuperAdmin) {
+      setRoleBranches(state.branches);
+      return;
+    }
+    let active = true;
+    void supabase.from('branches').select('id,college_id,code,name').then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        pushToast({ type: 'error', title: 'Could not load departments', description: error.message });
+        return;
+      }
+      setRoleBranches((data ?? []).map((branch) => ({
+        id: branch.id,
+        collegeId: branch.college_id,
+        code: branch.code,
+        name: branch.name,
+      })));
+    });
+    return () => {
+      active = false;
+    };
+  }, [isSuperAdmin, pushToast, state.branches]);
 
   if (!isModerator) {
     return (
@@ -218,7 +247,7 @@ export const AdministrationPage: React.FC = () => {
                   </span>
                 ))}
                 {isSuperAdmin && (
-                  <div className="ml-auto flex items-center gap-1.5">
+                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
                     <select
                       value={selectedRoleMap[u.id] ?? 'senior'}
                       onChange={(e) =>
@@ -232,9 +261,26 @@ export const AdministrationPage: React.FC = () => {
                         </option>
                       ))}
                     </select>
+                    {(selectedRoleMap[u.id] ?? 'senior') === 'hod' && (
+                      <select
+                        aria-label={`Department for ${u.fullName}`}
+                        value={selectedDepartmentMap[u.id] ?? u.departmentBranchId ?? u.branchId ?? ''}
+                        onChange={(e) => setSelectedDepartmentMap((previous) => ({ ...previous, [u.id]: e.target.value }))}
+                        className="rounded-lg border border-navy/15 bg-ivory px-2 py-1 text-xs dark:bg-navy-900"
+                      >
+                        <option value="">Select department</option>
+                        {roleBranches.filter((branch) => branch.collegeId === u.collegeId).map((branch) => (
+                          <option key={branch.id} value={branch.id}>{branch.name}</option>
+                        ))}
+                      </select>
+                    )}
                     <button
                       type="button"
-                      onClick={() => assignUserRole(u.id, selectedRoleMap[u.id] ?? 'senior')}
+                      onClick={() => assignUserRole(
+                        u.id,
+                        selectedRoleMap[u.id] ?? 'senior',
+                        selectedDepartmentMap[u.id] ?? u.departmentBranchId ?? u.branchId ?? undefined,
+                      )}
                       className="rounded-lg bg-navy px-2.5 py-1 text-xs font-semibold text-ivory dark:bg-amber dark:text-navy-900"
                     >
                       + Grant Role

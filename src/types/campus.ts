@@ -8,6 +8,7 @@ export type UserRole =
   | 'canteen_employee'
   | 'delivery_employee'
   | 'moderator'
+  | 'hod'
   | 'principal'
   | 'super_admin';
 
@@ -28,6 +29,9 @@ export interface College {
   domain: string;
   isActive: boolean;
   attendanceThreshold: number;
+  attendanceLatitude?: number | null;
+  attendanceLongitude?: number | null;
+  attendanceRadiusM?: number;
   logoColor: string;
 }
 
@@ -74,6 +78,7 @@ export interface UserProfile {
   branchId: string | null;
   semesterId: string | null;
   divisionId: string | null;
+  departmentBranchId?: string | null;
   enrollmentNo?: string;
   academicYear?: number;
   batch?: '1' | '2' | '3';
